@@ -33,7 +33,7 @@
 /// is a fault where it does not; braces balance; no ASCII digit outside a slot unless the object is marked
 /// <b>literal</b>.</li>
 /// <li>No day can produce more scenes than <b>maxScenesPerDay</b>, counting one scene per event kind.</li>
-/// <li>On each day, each kind that has a scene on that day has one whose only conditions are day conditions. A kind with no scene on a day is not checked: an event of that kind on that day stops its advance (<class>OcuRush.Engine.Advance</class>).</li>
+/// <li>On each day, each kind that has a scene on that day has one whose only conditions are day conditions. A kind with no scene on a day is not checked: an event of that kind on that day stops its advance (<class>OcuRush.Engine.Advance</class>). The exception is the kind <b>humidity</b> in a designed week (a slip range) with a damp-air rule: it needs a scene whose only conditions are day conditions on every day (<method>CheckDays</method>).</li>
 /// <li>Later effects: on the latest day a scene can occur (read from its day conditions alone), each later effect falls due on or before the
 /// season's last day (<method>CheckLaterInSeason</method>).</li>
 /// <li>Weather: each entry of <b>design.weather</b> is a day of the season, no day has two, each day has one when the list is not
@@ -381,10 +381,7 @@ Method CheckConditionArguments() [ Private ]
 Method CheckDampScenes(season As %DynamicObject) [ Private ]
 {
     If '$IsObject(..Obj(..Obj(season, "rules"), "humidity")) Return
-    Set tIter = ..Parsed.%GetIterator()
-    While tIter.%GetNext(, .tEntry) {
-        If ..Str(..Obj(tEntry.obj, "on"), "kind") = "humidity" Return
-    }
+    If ..AnyHumiditySceneRead() Return
     Do ..Fault(..SeasonRel, "$.rules.humidity", "A damp-air rule in $.rules.humidity needs at least one humidity scene.")
 }
 
@@ -1198,13 +1195,18 @@ ClassMethod Entries(path As %String, Output entries) [ Private ]
 
 /// The checks across scenes (AD-16), for each game day from 1 to the number of days: no more scenes than the
 /// rule allows, and a catch-all scene for each kind that has a scene. A game day is allowed for a scene when
-/// each of its day conditions allows it.
+/// each of its day conditions allows it. A designed week (a design with a slip range) with a damp-air rule and at least one humidity scene is also faulted, once, for the
+/// first day that no humidity scene allows: live weather plays on any day, so each day needs one (<method>CheckDampScenes</method> faults a damp-air rule with no humidity scene,
+/// and a day whose humidity scenes all have another condition keeps the catch-all fault alone).
 Method CheckDays(season As %DynamicObject) [ Private ]
 {
     Set tDays = $Select(season.%GetTypeOf("days") = "array": season.days.%Size(), 1: 0)
     Set tRules = ..Obj(season, "rules")
     Set tMax = $Select((tRules '= "") && (tRules.%GetTypeOf("maxScenesPerDay") = "number") && ..IsInteger(tRules.%Get("maxScenesPerDay")):tRules.%Get("maxScenesPerDay"), 1: "")
     Set tOver = 0
+    Set tDesign = ..Obj(season, "design")
+    Set tDesigned = (tDesign '= "") && (tDesign.%GetTypeOf("slipsPerDayMin") = "number") && (tDesign.%GetTypeOf("slipsPerDayMax") = "number") && $IsObject(..Obj(tRules, "humidity"))
+    Set tNoDamp = ""
     For tDay = 1:1:tDays {
         Set tCount = 0
         Set tKindIter = ..Vocab.kinds.%GetIterator()
@@ -1220,6 +1222,7 @@ Method CheckDays(season As %DynamicObject) [ Private ]
             }
             If tHas Set tCount = tCount + 1
             If tHas && 'tCatchAll && '$Data(tNoCatchAll(tKind)) Set tNoCatchAll(tKind) = tDay
+            If tDesigned && (tKind = "humidity") && 'tHas && (tNoDamp = "") Set tNoDamp = tDay
         }
         If (tMax '= "") && (tMax >= 1) && (tCount > tMax) && 'tOver {
             Set tOver = 1
@@ -1232,6 +1235,19 @@ Method CheckDays(season As %DynamicObject) [ Private ]
             Do ..Fault(..SeasonRel, "$.scenes", "On day " _ tNoCatchAll(tKind) _ " every scene of the kind " _ tKind _ " has a condition besides the day, so an event of that kind could match no scene.")
         }
     }
+    If (tNoDamp '= "") && ..AnyHumiditySceneRead() {
+        Do ..Fault(..SeasonRel, "$.scenes", "Day " _ tNoDamp _ " has no humidity scene whose only conditions are day conditions. A season with a slip range and a damp-air rule needs one on every day, because live weather can bring damp air on any day.")
+    }
+}
+
+/// 1 when at least one read scene is of the kind <b>humidity</b>.
+Method AnyHumiditySceneRead() As %Boolean [ Private ]
+{
+    Set tIter = ..Parsed.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If ..Str(..Obj(tEntry.obj, "on"), "kind") = "humidity" Return 1
+    }
+    Return 0
 }
 
 /// The check that a later effect falls due inside the season, for each scene, option and effect with a whole <b>after</b>: the latest game day <i>d</i>

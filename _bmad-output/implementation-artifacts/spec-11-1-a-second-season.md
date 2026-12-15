@@ -2,7 +2,8 @@
 title: 'Story 11.1: A second season, part 1: the live-weather loader check and the dashboard tied to Lots'
 type: 'feature'
 created: '2026-12-14'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '2464982825d111b65af42d4a187912512d4cd52b'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -93,6 +94,28 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-14 - Review pass
+- verdicts: 18 findings - high 0, medium 0, low 5, false 13, maybe-false 0
+- findings:
+  - `[low]` `[patch]` Loader class doc list item (`Loader.cls:36`) still says an unchecked kind (edge hunter; verification-gap other finding) - real, task 1 required it; doc item now names the humidity exception. Patched by the stage.
+  - `[low]` `[patch]` No break case for a loader fault text that changed (blind hunter) - real; `content-guide.test.sh` has a scratch `Loader.cls` with reworded text, red naming check 10. Patched by the stage.
+  - `[false]` `[reject]` Scoping by a slip range is a proxy for live weather (blind hunter) - spec D2 and Task 1 fix the scope: the fixture cannot meet the rule.
+  - `[false]` `[reject]` Good now recomputes the limit per lot, slowing the advance (blind hunter) - measured on slot A: `IsGood` costs 0.45 microseconds a call, so about 0.5 ms for 1000 lots; the report maxima vary run to run (2.4 s and 2.0 s now, within 4 s).
+  - `[false]` `[reject]` Reference reads `Lots.Good`, so it is not independent (blind hunter; verification-gap other finding) - Task 5b requires it; `AssertWindowEdges` pins the edges with fixed numbers.
+  - `[low]` `[reject]` Spec text stale, mutation lines as bare bullets (blind hunter) - the Auto Run Result is rewritten at finalize; the lines are tracking text; not worth a change.
+  - `[low]` `[reject]` `ExpiringKpi` passes `MINDAYS` explicitly (blind hunter; verification-gap other finding; intent-alignment note) - harmless; the figure reads the one rule either way and the title test catches a changed `MINDAYS`.
+  - `[false]` `[reject]` Damp-air term of the designed-week condition is not pinned (verification-gap) - a season with a humidity scene and no `rules.humidity` is refused by an existing fault, so no accepted case exists to pin; a Windows case for it was tried and refused as expected.
+  - `[false]` `[reject]` Only one end of the slip range is not tested (verification-gap) - a half range is refused by the existing fault "The slip range needs both ends"; tried and confirmed.
+  - `[low]` `[patch]` AC5 has no `mutation:` line (verification-gap) - real; one added newline in `Lots.cls` turned `ci/gate.sh content` red on both reports; reverted; line recorded.
+  - `[false]` `[reject]` "First such day" can differ from the first day lacking a day-only scene (edge hunter) - Task 1 and D6 name the first day with no humidity scene; a gated-only day keeps the existing fault.
+  - `[false]` `[reject]` `Good` no longer raises for a bad `asOf` when no lot matches (edge hunter) - `NextInStock`'s route checks `asOf`, and the engine passes the game date.
+  - `[false]` `[reject]` Loader and play-through differ on a non-number slip bound (edge hunter) - the loader's own type checks refuse such a design first.
+  - `[false]` `[reject]` Empty `productId` breaks the reference build (edge hunter) - every lot of the product has a part id; theoretical.
+  - `[false]` `[reject]` `CoverDampDays` has no guard on the fixture scene's options (edge hunter) - a test helper, and a changed fixture fails the tests loudly.
+  - `[false]` `[reject]` No test links the check to the advance's live stop (intent-alignment) - live weather is barred from gating tests by AD-19; the loader's verdict is the stated surface.
+  - `[false]` `[reject]` The title stays a literal (intent-alignment) - spec D4 takes the DW's "or a test ties" branch.
+  - `[false]` `[reject]` Both seasons' reports changed only in hash and timing (intent-alignment, descriptive) - as AC5 expects.
+
 ## Design Notes
 
 **Governing decisions:** AD-4 (a season is content; no class holds a season fact), AD-6 (one loader, closed vocabularies, faults with file and path), AD-7 (`engineHash` changes, so both reports are regenerated and `ci/gate.sh` checks them), AD-12 (throwaway stacks), AD-14 (`Lots` is the one good-stock rule, and the dashboard is task 4), AD-16 (an event with no matching scene is a loader error where it can be found statically; DW-267 is such a case for designed weeks), AD-17 (no limit changed), AD-19 (recorded weather in gates). No AC contradicts an AD's Rule.
@@ -114,6 +137,7 @@ deferred: []
 - D4. **DW-244 takes the DW's "or a test ties" branch for the title.** The title is static XData in a `%DeepSee` dashboard, so it cannot read a parameter. A test pins it to `Lots.MINDAYS` instead, and the words do not change. The figure itself now reads the rule from `Lots`.
 - D5. **The guide changes by one sentence** in check 10, so that it stays true once the loader changes. The full writer reference (DW-187) is 11.1d.
 - D6. Each fault is reported once. A day with gated-only humidity scenes keeps the existing catch-all fault. A damp-air rule with no humidity scene keeps `CheckDampScenes`' fault. The check reports the first uncovered day only, as the existing per-day faults do.
+- D8. **Two tests of `Test.PlayThrough` needed a covered scratch copy.** `TestADayOutsideTheSlipRangeFailsTheRun` and `TestADayWithAllThreeKindsFailsTheRun` reload a copy of the fixture with a slip range and so became a designed week with a damp-air rule, which the new check refuses (day 3). A test helper, `CoverDampDays`, adds a day-3 humidity scene to the scratch copy only; the fixture folder is unchanged and the tests' assertions are unchanged. The unit total stays 815 (no `Test*` method added).
 - D7. Only `humidity` is checked. The other kinds come from the seeded world and the player's choices, which the play-through explores. Only damp air comes from live weather, which the play-through never plays.
 
 **Split: Story 11.1b: The advance's call on a slower CPU**
@@ -168,7 +192,29 @@ Every command runs in the foreground with `timeout: 600000`, with its output in 
 - AC3: `ExpiringUnits` back to its own window with `days + 1` → `Dashboard` edge case red. `Lots.MINDAYS` 21 → 20 → the Expiring title assertion red.
 - AC4: check 10's new sentence removed from `docs/content-guide.md` → `content-guide.test.sh` red, naming check 10.
 
+- mutation: AC1: `If (tNoDamp '= "") && ..AnyHumiditySceneRead()` replaced by `If 0 && ...` in `CheckDays` → `ContentLoader.TestDayWindowsDecideTheLimits` red on "a designed week with a gap in its humidity scenes is refused" (refused, fault count, day and reason); reverted, `Loader.cls` byte-identical.
+- mutation: AC2: the slip-range test dropped from `tDesigned` → `ContentLoader.TestFixtureIsAccepted` red (the fixture's day 3), with `TestALaterEffectMustFallDueInTheSeason`, `TestAnOptionChosenConditionIsChecked`, `TestAScoreRuleIsChecked` and the no-range window case; reverted.
+- mutation: AC3: `ExpiringUnits` set back to its own window with `days + 1` → `Dashboard.TestTheExpiringShareUsesTheGameDate` red (the edge case and both reference reads); `Lots.MINDAYS` 21 → 20 → `Dashboard.TestTheDashboardShowsTheSixFigures` red on the Expiring title; both reverted.
+- mutation: AC4: the sentence "There is one exception, for a designed week: ..." removed from check 10 of `docs/content-guide.md` → `content-guide.test.sh` red, "check 10: it does not quote 'Day <d> has no humidity scene ...'"; restored, byte-identical.
+- mutation: AC5: one added newline at the end of `src/OcuRush/Engine/Lots.cls` -> `bash ci/gate.sh content` red on both seasons ("the report's engine hash ... is not the source's"); reverted from a copy, tree byte-identical, and the gate green again.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Implemented.** The loader's `CheckDays` refuses a designed week (slip range plus `rules.humidity`, at least one humidity scene) when a day has no humidity scene allowed: one fault, `<season>/season.json` at `$.scenes`, naming the first such day (DW-267). `Lots.IsGood` is the one pure good-stock test, used by `Lots.Good` and `Figures.ExpiringUnits`; tests tie the figure's window edges, its reference and the Expiring title to `Lots` (DW-244). Check 10 of the content guide and its guard test carry the new fault. Both `playthrough.json` reports are regenerated for the new `engineHash`.
+
+**Files changed.**
+- `src/OcuRush/Content/Loader.cls`: the check, `AnyHumiditySceneRead`, and the doc of the class list item and `CheckDays`.
+- `src/OcuRush/Engine/Lots.cls`: `IsGood`; `Good` uses it.
+- `src/OcuRush/BI/Figures.cls`, `src/OcuRush/BI/ExpiringKpi.cls`: the window is `Lots`'.
+- `src/OcuRush/Test/ContentLoader.cls`, `Test/Dashboard.cls`, `Test/PlayThrough.cls`: the six loader cases, the window-edge and reference tests, and `CoverDampDays` (D8).
+- `docs/content-guide.md`, `tests/ci/content-guide.test.sh`: check 10's sentence, its reading from `Loader.cls`, two break cases.
+- `content/rush-week/playthrough.json`, `content/fixture-3day/playthrough.json`: regenerated.
+
+**Review.** 18 findings in the log below: 3 patched (the loader class doc item the handoff missed; a guide break case for a changed loader text; AC5's mutation line), 0 deferred, the rest rejected with the reasons recorded. Patched counts: high 0, medium 0, low 3. Follow-up review recommended: false.
+
+**Verification.** Loop classes ContentLoader, RushWeekContent, RushWeekCut, PlayThroughFiveDay, SeasonReload, ReloadGuards, Dashboard, NextLot, World all passed on `ocr-11-1-u1`; the full suite (8 batches, fresh `ocr-11-1-f1`): declared = passed = 815 (+0 methods); `Dashboard.spec.js` 2 passed; hermeticity in both orders passed. After the review patches: `ContentLoader` re-run on a rebuilt `ocr-11-1-u2` (24 of 24); both reports regenerated on `ocr-11-1-rw` (`OCR_STACK_CPUS=2`) and `ocr-11-1-cg`; `bash ci/gate.sh content`, `shell` and `paths` PASS; `tests/ci/content-guide.test.sh` 101 passed. Maxima (advance, click, reset): rush-week 2.404, 0.399, 0.503 s; fixture-3day 1.971, 0.243, 0.331 s. All within AD-17; no limit changed. No `ocr-*` stack left up.
+
+**Residual risk.** D3 and D5 (the fault's words and the guide sentence) are public text for the lead's veto. The check keys on a slip range (D2), so a season with a damp-air rule and no slip range, such as `fixture-3day`, is not held to it.

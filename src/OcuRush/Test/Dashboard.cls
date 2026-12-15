@@ -79,6 +79,7 @@ Method TestTheDashboardShowsTheSixFigures()
         For j = 1:1:$Length(tWords, ";") {
             Do $$$AssertTrue(tWidgets(tName).title [ $Piece(tWords, ";", j), tName _ ": the title says '" _ $Piece(tWords, ";", j) _ "': " _ tWidgets(tName).title)
         }
+        If tName = "Expiring" Do $$$AssertTrue(tWidgets(tName).title [ ("within " _ ##class(OcuRush.Engine.Lots).#MINDAYS _ " days of the game date"), "the Expiring title names the window of Lots: " _ tWidgets(tName).title)
         Do $$$AssertStatusOK(..Values(tClass, tKpi, tProperties, .tRows), tName _ ": the KPI answers")
         Do $$$AssertTrue($Data(tRows(1)), tName _ ": the KPI has a series: " _ $Order(tRows(""), -1))
         If $Data(tRows(1)) Set tRow(tName) = tRows(1)
@@ -204,25 +205,59 @@ Method TestTheExpiringShareUsesTheGameDate()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).BuildDashboardCubes(), "the dashboard's cubes are rebuilt at day 1")
     Set tAtDayOne = ..AssertAgainstReference("day 1: ")
     Do $$$AssertTrue(tAtDayZero + tAtDayOne > 0, "some units expire in the window at one of the two dates, so the figure is not an empty sum: " _ tAtDayZero _ " and " _ tAtDayOne)
-    Kill tByDate
-    Set tByDate("2026-12-11") = 5, tByDate("2026-12-12") = 7, tByDate("2027-01-01") = 11, tByDate("2027-01-02") = 13
-    Do $$$AssertEquals(##class(OcuRush.BI.Figures).ExpiringUnits(.tByDate, "2026-12-11", 21), 18, "units after the game date and up to 21 days after it count: the 12th and the 1st, not the 11th or the 2nd")
+    Do ..AssertWindowEdges()
 }
 
-/// Asserts that the KPI's expiring units, units on hand and percent are the reference's, computed here from the product's lot list at the game date and the rule's days, and that the KPI shows that date and its note.
+/// The window's edges, from one fixed game date and <parameter>OcuRush.Engine.Lots.MINDAYS</parameter>: units that expire on the game date, the day after, the game date plus the days and
+/// that plus one. <method>OcuRush.BI.Figures.ExpiringUnits</method> counts the second and the third only, which is the units after the game date less the units of the lots
+/// <method>OcuRush.Engine.Lots.Good</method> keeps, and no lot of the four is good except the last.
+Method AssertWindowEdges()
+{
+    Set tToday = "2026-12-11", tDays = ##class(OcuRush.Engine.Lots).#MINDAYS
+    Set tFirst = $ZDate($ZDateH(tToday, 3) + 1, 3), tEdge = $ZDate($ZDateH(tToday, 3) + tDays, 3), tPast = $ZDate($ZDateH(tToday, 3) + tDays + 1, 3)
+    Kill tByDate
+    Set tByDate(tToday) = 5, tByDate(tFirst) = 7, tByDate(tEdge) = 11, tByDate(tPast) = 13
+    Set tLots = [], tAfter = 0, tDate = ""
+    For {
+        Set tDate = $Order(tByDate(tDate), 1, tUnits)
+        Quit:tDate=""
+        Do tLots.%Push({"uid": ("L" _ tDate), "productId": "P1", "siteLocationId": "W1", "quantity": (tUnits), "expirationDate": (tDate)})
+        If tDate ] tToday Set tAfter = tAfter + tUnits
+    }
+    Set tGoodUnits = 0, tIter = ##class(OcuRush.Engine.Lots).Good(tLots, "P1", tToday).%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set tGoodUnits = tGoodUnits + tLot.quantity
+    }
+    Do $$$AssertEquals(tGoodUnits, 13, "only the lot that expires after the game date plus the days is good")
+    Do $$$AssertEquals(##class(OcuRush.BI.Figures).ExpiringUnits(.tByDate, tToday, tDays), 18, "units after the game date up to the last day of the window count: the day after and the last day, not the game date or the day beyond")
+    Do $$$AssertEquals(##class(OcuRush.BI.Figures).ExpiringUnits(.tByDate, tToday), tAfter - tGoodUnits, "and that is the units after the game date less the units of the good lots")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).IsGood(tEdge, tToday), 0, "a lot that expires on the last day of the window is not good")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).IsGood(tPast _ "T00:00:00Z", tToday), 1, "one that expires the day after is good, from the date of a date-time")
+}
+
+/// Asserts that the KPI's expiring units, units on hand and percent are the reference's, computed here from the product's lot list at the game date: the units that expire after that date less the units of the lots <method>OcuRush.Engine.Lots.Good</method> keeps, part by part; and that the KPI shows that date and its note.
 /// Returns the reference's expiring units.
 Method AssertAgainstReference(label As %String) As %Numeric
 {
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tLots, 1000), label _ "the lots are listed")
     Set tToday = ##class(OcuRush.Engine.Clock).Today()
-    Set tLimit = $ZDate($ZDateH(tToday, 3) + ##class(OcuRush.Engine.Lots).#MINDAYS, 3)
-    Set tExpiring = 0, tOnHand = 0, tIter = tLots.%GetIterator()
+    Set tAfter = 0, tOnHand = 0, tIter = tLots.%GetIterator()
     While tIter.%GetNext(, .tLot) {
         If +tLot.quantity <= 0 Continue
         Set tOnHand = tOnHand + tLot.quantity
-        Set tDate = $Extract(tLot.expirationDate, 1, 10)
-        If (tDate ] tToday) && '(tDate ] tLimit) Set tExpiring = tExpiring + tLot.quantity
+        Set tParts(tLot.productId) = ""
+        If $Extract(tLot.expirationDate, 1, 10) ] tToday Set tAfter = tAfter + tLot.quantity
     }
+    Set tGoodUnits = 0, tPart = ""
+    For {
+        Set tPart = $Order(tParts(tPart))
+        Quit:tPart=""
+        Set tGoodIter = ##class(OcuRush.Engine.Lots).Good(tLots, tPart, tToday).%GetIterator()
+        While tGoodIter.%GetNext(, .tGood) {
+            Set tGoodUnits = tGoodUnits + tGood.quantity
+        }
+    }
+    Set tExpiring = tAfter - tGoodUnits
     Do $$$AssertStatusOK(..Values("OcuRush.BI.ExpiringKpi", "OcuRushWarehouseExpiring", "Percent,Expiring,OnHand,AsOf,Note", .tRows), label _ "the KPI answers")
     If '$Data(tRows(1)) Return 0
     Set tRow = tRows(1)

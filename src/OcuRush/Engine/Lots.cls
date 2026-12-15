@@ -2,7 +2,8 @@
 /// not expire within the next <parameter>MINDAYS</parameter> days. <method>Good</method> and <method>Next</method> are pure: they
 /// read only the values they are given. Packing in <class>OcuRush.Engine.World</class> takes from good lots in the order
 /// <method>Good</method> returns them, <method>Next</method> is the first of them, and any other reader of good stock uses these
-/// functions instead of a rule of its own. <method>NextInStock</method> reads the warehouse's stock through the product's data API
+/// functions instead of a rule of its own. The date test itself is <method>IsGood</method>, which every reader of the window uses, among them the
+/// dashboard's expiring figure (<class>OcuRush.BI.Figures</class>). <method>NextInStock</method> reads the warehouse's stock through the product's data API
 /// and answers with <method>Next</method>; it is the one function that <b>GET /lots/next/&lt;itemId&gt;</b> serves.
 Class OcuRush.Engine.Lots Extends %RegisteredObject
 {
@@ -13,6 +14,14 @@ Parameter MINDAYS = 21;
 /// The words of the refusal <b>not-found</b> of <method>NextInStock</method>: no lot of the item is good.
 Parameter NOLOTTEXT = "No lot of this item in stock expires more than minDays days after the asOf date.";
 
+/// 1 when a lot that expires at <var>expires</var> (an ISO date or date-time text; its first ten characters are the date) is good on the game date <var>asOf</var> (an ISO date),
+/// that is, when that date is after <var>asOf</var> plus <var>minDays</var> days. A lot that expires on that date is not good. Pure: it reads only its arguments.
+ClassMethod IsGood(expires As %String, asOf As %String, minDays As %Integer = {..#MINDAYS}) As %Boolean
+{
+    Set tLimit = $ZDate($ZDateH($Extract(asOf, 1, 10), 3) + minDays, 3)
+    Return ''($Extract(expires, 1, 10) ] tLimit)
+}
+
 /// The good lots of <var>lots</var> (a dynamic array of objects with <b>uid</b>, <b>productId</b>,
 /// <b>siteLocationId</b>, <b>quantity</b> and <b>expirationDate</b>, an ISO date or date-time text) for the part
 /// <var>item</var>, as a dynamic array of the same objects in packing order: earliest <b>expirationDate</b> text
@@ -22,7 +31,6 @@ Parameter NOLOTTEXT = "No lot of this item in stock expires more than minDays da
 /// <var>location</var> keeps only the lots of that <b>siteLocationId</b>.
 ClassMethod Good(lots As %DynamicArray, item As %String, asOf As %String, minDays As %Integer = {..#MINDAYS}, location As %String = "") As %DynamicArray
 {
-    Set tLimit = $ZDate($ZDateH($Extract(asOf, 1, 10), 3) + minDays, 3)
     Kill tOrder
     Set tN = 0
     Set tIter = lots.%GetIterator()
@@ -30,7 +38,7 @@ ClassMethod Good(lots As %DynamicArray, item As %String, asOf As %String, minDay
         If tLot.productId '= item Continue
         If (location '= "") && (tLot.siteLocationId '= location) Continue
         If +tLot.quantity <= 0 Continue
-        If '($Extract(tLot.expirationDate, 1, 10) ] tLimit) Continue
+        If '..IsGood(tLot.expirationDate, asOf, minDays) Continue
         Set tN = tN + 1
         Set tOrder("d" _ tLot.expirationDate, "u" _ tLot.uid, tN) = tLot
     }

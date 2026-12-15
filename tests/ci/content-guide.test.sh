@@ -399,15 +399,19 @@ later_gate_agrees() {
   return "$rc"
 }
 
-# check_ten_agrees <guide> <Advance.cls>: check 10 is a per-day check that says so, no longer says no event can match no scene, and quotes the fault of an event that matches no scene.
+# check_ten_agrees <guide> <Advance.cls> <Loader.cls>: check 10 is a per-day check that says so, no longer says no event can match no scene, quotes the fault of an event that matches no scene, and quotes the loader's fault
+# for a designed week with a damp-air rule and a day with no humidity scene (the loader's text, with <d> for the day).
 check_ten_agrees() {
-  local line want rc=0
+  local line want rc=0 damp
   line=$(grep -E '^10\. On each day' "$1" | head -1)
   [ -n "$line" ] || { echo "check 10: the guide has no check 10"; return 1; }
   ! grep -qF -- 'so that no event can match no scene' "$1" || { echo "check 10: the guide still says that no event can match no scene"; rc=1; }
   grep -qF -- 'each kind that has a scene on that day' <<<"$line" || { echo "check 10: it does not say that a kind is checked on a day that has a scene of it"; rc=1; }
   want=$(literal_text "$2" 'matches no scene of the season' '<uid>' '<id>') || { echo "check 10: the fault of an event that matches no scene was not read from $2"; return 1; }
   grep -qF -- "$want" <<<"$line" || { echo "check 10: it does not quote '$want'"; rc=1; }
+  damp=$(grep -F -- 'has no humidity scene whose' "$3" | head -1 | sed -n -E 's/^.*"Day " _ tNoDamp _ " ([^"]*)"\).*$/Day <d> \1/p')
+  [ -n "$damp" ] || { echo "check 10: the loader's fault for a day with no humidity scene was not read from $3"; return 1; }
+  grep -qF -- "$damp" <<<"$line" || { echo "check 10: it does not quote '$damp'"; rc=1; }
   return "$rc"
 }
 
@@ -449,7 +453,7 @@ check "the guide gives the first-match rule, the first report of a new season an
 check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
 check "the guide quotes the play-through's re-advance fault as the class writes it" reraised_agrees "$GUIDE" "$PLAYTHROUGH"
 check "the guide gives the later-effect line of the content gate and of ci/gate.sh content as the scripts print them" later_gate_agrees "$GUIDE" "$CONTENT_GATE" "$GATE"
-check "the guide's check 10 is a per-day check and quotes the fault of an event that matches no scene" check_ten_agrees "$GUIDE" "$ADVANCE"
+check "the guide's check 10 is a per-day check and quotes the fault of an event that matches no scene" check_ten_agrees "$GUIDE" "$ADVANCE" "$LOADER"
 check "the guide says what the play-through checks in recorded weather only, the one reload-then-play path, what takes the slow reload and what a passing reload leaves" reload_phrases_agree "$GUIDE"
 check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
 
@@ -611,6 +615,8 @@ sed -E 's/was applied in no game; nothing was copied/was never applied; nothing 
 sed -E 's/content: <season>: the later effect/content: the later effect/' "$GUIDE" >"$SCRATCH/guide-later-gate-sh.md"
 sed -E 's/^(10\. On each day, each kind that has a scene) on that day/\1/; s/ The loader does not check a kind that has no scene on a day:.*$/, so that no event can match no scene./' "$GUIDE" >"$SCRATCH/guide-check-ten.md"
 sed -E 's/, so the day was not advanced\./, so the day did not advance./' "$ADVANCE" >"$SCRATCH/advance-text.cls"
+sed -E 's/ There is one exception, for a designed week:.*$//' "$GUIDE" >"$SCRATCH/guide-check-ten-damp.md"
+sed -E 's/needs one on every day, because live weather/needs one on each day, because live weather/' "$LOADER" >"$SCRATCH/loader-damp-text.cls"
 sed -E 's/so a player would have seen the scene fail\./so a player would have seen it fail./' "$PLAYTHROUGH" >"$SCRATCH/playthrough-reraised.cls"
 sed -E 's/say "4\. the later effect of the option \$option was applied in no game; nothing was copied"/say "4. the later effect of the option $option never applied; nothing was copied"/' "$CONTENT_GATE" >"$SCRATCH/content-gate-line.sh"
 sed -E 's/The play-through checks this in recorded weather only\.//' "$GUIDE" >"$SCRATCH/guide-recorded-only.md"
@@ -622,8 +628,10 @@ check "a re-advance fault the class changed is found" fails_with "'Before you sa
 check "a later-effect line of the content gate that the guide changed is found" fails_with "later-effect gate line" later_gate_agrees "$SCRATCH/guide-later-gate.md" "$CONTENT_GATE" "$GATE"
 check "a later-effect line of ci/gate.sh that the guide changed is found" fails_with "later-effect gate line" later_gate_agrees "$SCRATCH/guide-later-gate-sh.md" "$CONTENT_GATE" "$GATE"
 check "a later-effect line the content gate changed is found" fails_with "later-effect gate line" later_gate_agrees "$GUIDE" "$SCRATCH/content-gate-line.sh" "$GATE"
-check "a check 10 that says again that no event can match no scene is found" fails_with "check 10" check_ten_agrees "$SCRATCH/guide-check-ten.md" "$ADVANCE"
-check "a fault of an event with no scene that the code changed is found" fails_with "check 10" check_ten_agrees "$GUIDE" "$SCRATCH/advance-text.cls"
+check "a check 10 that says again that no event can match no scene is found" fails_with "check 10" check_ten_agrees "$SCRATCH/guide-check-ten.md" "$ADVANCE" "$LOADER"
+check "a fault of an event with no scene that the code changed is found" fails_with "check 10" check_ten_agrees "$GUIDE" "$SCRATCH/advance-text.cls" "$LOADER"
+check "a check 10 without the sentence for a designed week's damp-air coverage is found" fails_with "check 10" check_ten_agrees "$SCRATCH/guide-check-ten-damp.md" "$ADVANCE" "$LOADER"
+check "a damp-air coverage fault the loader changed is found" fails_with "check 10" check_ten_agrees "$GUIDE" "$ADVANCE" "$SCRATCH/loader-damp-text.cls"
 check "a guide that lost the recorded-weather-only sentence is found" fails_with "recorded weather only" reload_phrases_agree "$SCRATCH/guide-recorded-only.md"
 check "a guide that lost the dayZero reload is found" fails_with "dayZero" reload_phrases_agree "$SCRATCH/guide-dayzero.md"
 check "a guide that lost the reload-then-play path is found" fails_with "installed" reload_phrases_agree "$SCRATCH/guide-reload-path.md"

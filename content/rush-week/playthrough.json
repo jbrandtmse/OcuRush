@@ -2,9 +2,9 @@
   "season":"rush-week",
   "hash":"6a557201dea397086828c7b4ecbe0d9651bc87a4a3a9c0ce39b9a95d25e39a8a",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"d095ac641ec985a30f511ad960e19b2e0117a0725619487baef23f198e35d84e",
+  "engineHash":"7a9b0be5c99143aad7ef173e668a067811c5a6358c944babc68514f3f9863db6",
   "result":"pass",
-  "seconds":83.3,
+  "seconds":84.2,
   "stopped":"covered",
   "games":5,
   "scenes":[
@@ -256,38 +256,38 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":1.95,
+      "max":2.404,
       "samples":25,
       "slowest":[
         {
-          "seconds":1.95,
+          "seconds":2.404,
+          "game":1,
+          "day":4,
+          "probe":{
+            "call":0.273,
+            "queue":1.995,
+            "scenes":2,
+            "reraised":0
+          }
+        },
+        {
+          "seconds":2.1,
           "game":1,
           "day":1,
           "probe":{
-            "call":0.327,
-            "queue":1.493,
+            "call":0.448,
+            "queue":1.363,
             "scenes":2,
             "reraised":0
           }
         },
         {
-          "seconds":1.86,
-          "game":5,
-          "day":1,
-          "probe":{
-            "call":0.309,
-            "queue":1.353,
-            "scenes":2,
-            "reraised":0
-          }
-        },
-        {
-          "seconds":1.757,
+          "seconds":2.027,
           "game":3,
           "day":1,
           "probe":{
-            "call":0.328,
-            "queue":1.249,
+            "call":0.325,
+            "queue":1.519,
             "scenes":2,
             "reraised":0
           }
@@ -297,96 +297,96 @@
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.306,
+      "max":0.399,
       "samples":50,
       "slowest":[
         {
-          "seconds":0.306,
+          "seconds":0.399,
+          "game":2,
+          "day":5,
+          "scene":"supplier-friday",
+          "option":"friday-truck-rush",
+          "probe":{
+            "sent":0.045,
+            "completing":0.045,
+            "facts":0.044,
+            "read":0.254,
+            "settle":0,
+            "close":0.206,
+            "state":0.047,
+            "synchAttempts":1,
+            "buildAttempts":1,
+            "lockRows":0,
+            "at":"2026-12-15T02:11:02.278Z"
+          }
+        },
+        {
+          "seconds":0.318,
           "game":3,
           "day":3,
           "scene":"supplier-wednesday",
           "option":"wednesday-truck-reorder",
           "probe":{
-            "sent":0.034,
-            "completing":0.034,
-            "facts":0.065,
-            "read":0.127,
+            "sent":0.038,
+            "completing":0.038,
+            "facts":0.082,
+            "read":0.142,
             "settle":0,
-            "close":0.098,
-            "state":0.028,
+            "close":0.11,
+            "state":0.032,
             "synchAttempts":1,
             "buildAttempts":1,
             "lockRows":0,
-            "at":"2026-12-14T16:50:02.138Z"
+            "at":"2026-12-15T02:11:14.225Z"
           }
         },
         {
-          "seconds":0.262,
-          "game":3,
-          "day":5,
-          "scene":"supplier-friday",
-          "option":"friday-truck-reorder",
+          "seconds":0.294,
+          "game":5,
+          "day":3,
+          "scene":"supplier-wednesday",
+          "option":"wednesday-truck-rush",
           "probe":{
-            "sent":0.036,
-            "completing":0.036,
-            "facts":0.037,
-            "read":0.138,
+            "sent":0.04,
+            "completing":0.04,
+            "facts":0.087,
+            "read":0.115,
             "settle":0,
-            "close":0.107,
-            "state":0.031,
+            "close":0.085,
+            "state":0.03,
             "synchAttempts":1,
             "buildAttempts":1,
             "lockRows":0,
-            "at":"2026-12-14T16:50:06.093Z"
-          }
-        },
-        {
-          "seconds":0.253,
-          "game":3,
-          "day":4,
-          "scene":"supplier-thursday",
-          "option":"thursday-truck-reorder",
-          "probe":{
-            "sent":0.037,
-            "completing":0.037,
-            "facts":0.093,
-            "read":0.109,
-            "settle":0,
-            "close":0.078,
-            "state":0.031,
-            "synchAttempts":1,
-            "buildAttempts":1,
-            "lockRows":0,
-            "at":"2026-12-14T16:50:04.077Z"
+            "at":"2026-12-15T02:11:46.267Z"
           }
         }
       ],
       "first":[
-        0.093,
-        0.096,
-        0.093,
-        0.104,
-        0.09
+        0.108,
+        0.099,
+        0.099,
+        0.1,
+        0.101
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.472,
+      "max":0.503,
       "samples":5,
       "slowest":[
         {
-          "seconds":0.472,
-          "game":3,
+          "seconds":0.503,
+          "game":1,
           "settle":0
         },
         {
-          "seconds":0.46,
-          "game":5,
+          "seconds":0.463,
+          "game":4,
           "settle":0
         },
         {
-          "seconds":0.441,
+          "seconds":0.459,
           "game":2,
           "settle":0
         }

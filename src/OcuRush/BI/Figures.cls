@@ -1,7 +1,7 @@
 /// The dashboard's one place for what its KPI classes share (<class>OcuRush.BI.ScoreKpi</class>, <class>OcuRush.BI.SupplierKpi</class>, <class>OcuRush.BI.ExpiringKpi</class>
 /// and <class>OcuRush.BI.HumidityKpi</class>): the MDX they ask a cube, built from the cube, measure and conditions of OcuRush's own KPI definitions
 /// (<class>OcuRush.Install.KpiDefinitions</class>, read and never copied), and the three pure rules that turn counts into a figure (<method>Share</method>, <method>Percent</method> and
-/// <method>ExpiringUnits</method>). The dashboard makes no rule of its own besides these (AD-14). The class calls no product class.
+/// <method>ExpiringUnits</method>). The dashboard makes no rule of its own besides these (AD-14). The class calls no product class. The window of the expiring figure is the one rule of <class>OcuRush.Engine.Lots</class>.
 Class OcuRush.BI.Figures Extends %RegisteredObject
 {
 
@@ -77,16 +77,16 @@ ClassMethod Percent(part As %Numeric, whole As %Numeric) As %Numeric
 }
 
 /// The units that expire soon: the sum of <var>byDate</var>'s entries (subscripted by ISO date, each the units on hand that expire that day) whose date is after
-/// <var>today</var> (an ISO date, the game date) and not after <var>today</var> plus <var>days</var> days. A lot that expires on <var>today</var> is expired and
-/// a lot that expires on the last day counts. Pure.
-ClassMethod ExpiringUnits(ByRef byDate, today As %String, days As %Integer) As %Numeric
+/// <var>today</var> (an ISO date, the game date) and which <method>OcuRush.Engine.Lots.IsGood</method> does not call good for <var>days</var> days, the window of
+/// <class>OcuRush.Engine.Lots</class> (<b>MINDAYS</b> by default). A lot that expires on <var>today</var> is expired and a lot that expires on the last day of the window
+/// counts. Pure.
+ClassMethod ExpiringUnits(ByRef byDate, today As %String, days As %Integer = {##class(OcuRush.Engine.Lots).#MINDAYS}) As %Numeric
 {
-    Set tLimit = $ZDate($ZDateH(today, 3) + days, 3)
     Set tSum = 0, tDate = ""
     For {
         Set tDate = $Order(byDate(tDate))
         Quit:tDate=""
-        If (tDate ] today) && '(tDate ] tLimit) Set tSum = tSum + byDate(tDate)
+        If (tDate ] today) && '##class(OcuRush.Engine.Lots).IsGood(tDate, today, days) Set tSum = tSum + byDate(tDate)
     }
     Return tSum
 }
