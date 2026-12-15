@@ -1934,3 +1934,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-11-1d-the-season-writer-s-guide.md | severity: low | fix-risk: low | footprint: in-footprint
 - evidence: src/OcuRush/Content/Design.cls slipsPerDayMin comment; Loader.CheckDays tDesigned; guide row fixed by 11.1d (D12)
 - 2026-12-15T10:17:50Z status=wontfix-accepted owner=11-1d-the-season-writer-s-guide by=spec_gate note=reopen_if=the next src/OcuRush change that regenerates the three reports (fix the comment then)
+- 2026-12-15T10:50:00Z occurrence=11-1d-the-season-writer-s-guide by=harvest note=implement review deferred the same Design.cls:36 comment gap
