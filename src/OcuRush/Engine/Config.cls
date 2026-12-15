@@ -18,7 +18,7 @@ Parameter WEATHERMODES = "live,recorded";
 
 /// The version of this OcuRush release; the health route reports it. The IPM module's version
 /// carries the same value.
-Parameter VERSION = "0.1.0";
+Parameter VERSION = "1.0.1";
 
 /// The most visitors that may wait in the queue; one more is refused (AD-10).
 Parameter QUEUECAP = 20;

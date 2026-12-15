@@ -247,7 +247,8 @@ Embedded Python
 Docker Container Usage
 IPM Package Deployment
 Online Demo
-Find a Bug in Supply Chain Orchestrator'
+Find a Bug in Supply Chain Orchestrator
+First Article on Developer Community'
 # bonus_rows <README>: the table's data rows under "## Bonuses", one per line: title, proof and added, tab-separated and trimmed.
 bonus_rows() {
   section "$1" '## Bonuses' | awk -F'|' '
@@ -401,7 +402,8 @@ anyone who can reach the web port can play the game and call its API
 in four cases: in a namespace other than SC, inside a transaction, when UnknownUser holds %All, and when the instance's web server is off or has no port
 A package install makes no viewer account
 sign in with an administrator account of the instance
-Install it on a fresh instance of the contest image.
+Install it on a fresh instance of the Supply Chain Orchestrator Community Edition image, \`containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3\`.
+It does not install on plain InterSystems IRIS.
 The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes, a dashboard in the BI library, and the kit's and the season's rows.
 It also turns on IRIS BI for the product's web application, adds objects and attributes to the product's data model, and gives the game's engine a routine application and SQL privileges.
 The kit load needs internet access.
@@ -467,7 +469,7 @@ swap_rows() {
 }
 
 check "README has the nine '##' headings in order" readme_headings README.md
-check "README's bonus table lists only completed bonuses: template titles in its order, each with a proof and +, the six claimed ones present" readme_bonus_table README.md
+check "README's bonus table lists only completed bonuses: template titles in its order, each with a proof and +, every claimed one present" readme_bonus_table README.md
 check "README's TL;DR holds the page's teaser line, ASSETS.md has its row, and the README never says Santa" readme_teaser README.md ASSETS.md "$VIEW" "$CONFIG"
 check "no video file is tracked or about to be" no_video_file
 check "README's idle minutes, queue size, action minutes and notice are Config's" readme_figures README.md
@@ -481,7 +483,7 @@ check "README's IPM sentence on the clone folder goes with the ipm-commands bloc
 check "ASSETS.md names every recorded weather sample" weather_listed ASSETS.md
 
 swap_rows 'Embedded Python' 'Docker Container Usage' README.md >"$README_SCRATCH/readme-swapped.md"
-awk '{ print } /^\| Find a Bug in Supply Chain Orchestrator \|/ { print "| Video | | |" }' README.md >"$README_SCRATCH/readme-unclaimed-row.md"
+awk 'NR == FNR { if ($0 ~ /^\| .* \| \+ \|$/) last = FNR; next } { print } FNR == last { print "| Video | | |" }' README.md README.md >"$README_SCRATCH/readme-unclaimed-row.md"
 awk '{ print } /^\| Find a Bug in Supply Chain Orchestrator \|/ { print "| Best Game Ever | a link | + |" }' README.md >"$README_SCRATCH/readme-other-title.md"
 sed -E 's/^\| Bonus Title \| Proof \| Added \|$/| Bonus | Proof | Added |/' README.md >"$README_SCRATCH/readme-bonus-head.md"
 sed -E 's/^## The online demo$/## Demo/' README.md >"$README_SCRATCH/readme-heading.md"
@@ -512,8 +514,8 @@ grep -v -F -- 'Ejkxns9Mv6c' ASSETS.md >"$README_SCRATCH/assets-teaser.md"
 sed -E 's/^(\| Online Demo \|) [^|]* (\| \+ \|)$/\1 \2/' README.md >"$README_SCRATCH/readme-demo-no-proof.md"
 grep -v -E '^\| Find a Bug in Supply Chain Orchestrator \|' README.md >"$README_SCRATCH/readme-bug-unclaimed.md"
 sed -E "s/ The game tab then still shows the season's result, and taking the seat again starts a new game\\.//" README.md >"$README_SCRATCH/readme-no-kept-result.md"
-sed -E 's#^zpm "load /home/irisowner/OcuRush"$#zpm "install ocurush"#' README.md >"$README_SCRATCH/readme-release-with-clone.md"
-sed -E 's#a clone of this repository in /home/irisowner/OcuRush\.#a clone of this repository in /home/irisowner/repo.#' README.md >"$README_SCRATCH/readme-other-clone.md"
+sed -E 's#^It installs OcuRush from the community package registry\.#It loads OcuRush from a clone of this repository in /home/irisowner/OcuRush.#' README.md >"$README_SCRATCH/readme-release-with-clone.md"
+sed -E -e 's#^zpm "install ocurush"$#zpm "load /home/irisowner/OcuRush"#' -e 's#^It installs OcuRush from the community package registry\.#It loads OcuRush from a clone of this repository in /home/irisowner/repo.#' README.md >"$README_SCRATCH/readme-other-clone.md"
 check "a claimed bonus row with no proof is found as such" fails_with "the claimed row 'Online Demo' has no proof" readme_bonus_table "$README_SCRATCH/readme-demo-no-proof.md"
 check "a claimed bonus row taken out is found" fails_with "the row 'Find a Bug in Supply Chain Orchestrator' is not claimed" readme_bonus_table "$README_SCRATCH/readme-bug-unclaimed.md"
 check "a dashboard section without the kept-result sentence is found" fails_with "The game tab then still shows the season's result" readme_dashboard_words "$README_SCRATCH/readme-no-kept-result.md"
