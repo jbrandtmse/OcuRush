@@ -98,7 +98,7 @@ Gingerbread Week has four game days, Monday, December 14 to Thursday, December 1
 
 The generator adds six rows to five of the supplied files, with the prefix `GW`: one truck with its line and purchase order, and two firm orders for the gingerbread house kit basket. It adds no lot, so every figure at day 0 is the supplied data's, with no exception.
 
-Its trouble differs from Rush Week's. Only Cocoa Ridge's trucks run late: two due on Tuesday, one on Wednesday and the designed one on Thursday. The two firm orders, for Wednesday and Thursday, are 1,200 gingerbread house kit baskets each (a first design of 600 each did not run any part short), and they can run two of the basket's parts short by Thursday. The recorded weather is damp on Monday and Thursday and dry on Tuesday and Wednesday. In that weather each day raises two of the three kinds of scene. In live weather a damp forecast can bring damp air on any day.
+Its trouble differs from Rush Week's. Only Cocoa Ridge's trucks run late: two due on Tuesday, one on Wednesday and the designed one on Thursday. The two firm orders, for Wednesday and Thursday, are 1,200 gingerbread house kit baskets each, and they can run two of the basket's parts short by Thursday. The recorded weather is damp on Monday and Thursday and dry on Tuesday and Wednesday. In that weather each day raises two of the three kinds of scene. In live weather a damp forecast can bring damp air on any day.
 
 The install plays Rush Week. To play Gingerbread Week instead, run this from the repository root with the container running and no player holding the seat (it needs bash, docker, tar and jq), and it takes about a minute and a half:
 
