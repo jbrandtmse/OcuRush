@@ -72,6 +72,30 @@ deferred: []
 - AC2: Given a seated page whose accepted New game is still waiting after a refused read, when Give up is answered 200, then the seat line says the seat was given up and the status line does not say a new game is being set up.
 - AC3: Given the browser suite after the change, when it runs on its throwaway stacks, then every existing case passes unchanged (no existing test relied on an error read releasing a control).
 
+### Review Findings
+
+Code review 2026-12-14, full mode, four layers (blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor): 20 raw findings, 8 entries after grouping (high 0, med 1, low 7), all `patch`; 0 decision-needed, 0 deferred, 12 rejected (listed below). Each entry: severity; fix-risk; footprint; spec-status.
+
+- [x] [Review][Patch] Reads that keep failing are pinned for one refused read and about 1 s only, so a release cap or "release on the second read after the action" would pass the suite (Never: "no timer or count that releases a control without a good read"; D1) [tests/e2e/phases.spec.js:598] -- med; low (a test only); in-story; clear. Add a paused-clock case: three refused reads over 10 s keep New game busy with no second `POST /game`, then a good read releases it.
+- [x] [Review][Patch] The no-game release has no test: dropping `|| outcome === 'nogame'` goes unnoticed, and a no-game page would keep its only control, New game, disabled [web/js/main.js:227] -- low; low (a test only); in-story; clear (Approach, D1).
+- [x] [Review][Patch] The `render` comment does not say that the new-game line shows only while seated (Rule 14) [web/js/main.js:99] -- low; low (a comment); in-story; clear (D2).
+- [x] [Review][Patch] `build`'s doc says `ui.busy` holds the keys "sent and not yet answered", but an accepted action stays busy until a good read [web/js/view.js:308] -- low; low (a comment, no word of `WORDS`); in-epic page module; clear (`act`'s contract).
+- [x] [Review][Patch] The Give-up case's 500 ms re-check of the empty status line cannot fail: the timer is cleared and `reads()` is false for `gaveUp` [tests/e2e/phases.spec.js:589] -- low; low (a deletion); in-story; clear.
+- [x] [Review][Patch] The choice case's title says its options stay busy, but it checks only the first option [tests/e2e/phases.spec.js:565] -- low; low (one assertion); in-story; clear.
+- [x] [Review][Patch] The proxy's 429 entry is written four times in the new block (Rule 2: copied, not reused) [tests/e2e/phases.spec.js:503] -- low; low (one shared constant); in-story; clear.
+- [x] [Review][Patch] AC3 has no `mutation:` line (Rule 19) [spec `## Verification`] -- low; low (a tracking line); in-story; clear. Record why no mutation applies and the observed evidence.
+
+Rejected:
+- `low` (acceptance-auditor, edge-case-hunter x2) A rejoin after Give up shows "Setting up a new game" and a busy New game until the first good read: rare (a refused read after New game, a Give up inside that wait, then a rejoin), one read long, and a fix needs new seat state or contradicts D2 ("a later join's first good read releases it").
+- `low` (edge-case-hunter) While a Give up is on its way, a read notice or the new-game line shows instead of "Giving up the seat": unchanged by this story (the same lines showed before it), one `DELETE /seat` long, and a fix reorders the line's precedence.
+- `false` (acceptance-auditor) The Give-up case does not check that reads stop: `seat-fixtures.spec.js` "a read on its way when Give up is pressed does not bring the seat back, and none follows" pins it (the read count is unchanged over 60 s).
+- `false` (blind-hunter, verification-gap) The `second` hold orders nothing: it keeps the good read from being answered before the busy checks when the runner lags past the 5 s read.
+- `false` (verification-gap) The choice and Give-up cases do not check busy before `serve.set`: no read can start before the held answer, and `state-scenes` schedules only the 30 s heartbeat.
+- `low` (acceptance-auditor) The verification record is stale after QA (Auto Run Result, the 228 + 2 total as expected, the `rg` search result): the fix edits the spec; AC3's evidence stands (the implement pass's full suite; `phases.spec.js` 89 passed after QA, re-run by this review).
+- `low` (blind-hunter) The Review Triage Log's tallies do not match its rows: the fix edits the spec.
+- `low` (blind-hunter) D3, the triage row "Only New game is pinned", the Auto Run Result and the Verification totals predate QA's two cases: the fix edits the spec; the QA paragraph records the additions.
+- `low` (blind-hunter) The cycle log names two `story_base` values (c4838f4 at the implement spawn, 0f3cec7 at `dev_complete`): a lead-owned log; the two commits differ by two cycle-log lines only, so adjudication is unaffected.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -138,6 +162,17 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 
 mutation: AC1 -- `|| outcome === 'error'` put back in the release condition of `readOnce` -> all 3 new cases red (both the 429 and the 500 row at "still busy": New game expected `aria-disabled="true"`, received none; the Give-up case at the same assertion); reverted, `web/js/main.js` byte-identical to the fixed file.
 mutation: AC2 -- `seated &&` removed from the `newGameWait` line in `render` -> the Give-up case red on the status line (expected empty, received the new-game line), the two refused-read rows still green; reverted, `web/js/main.js` byte-identical to the fixed file.
+
+**QA additions (QA):** `tests/e2e/phases.spec.js` (QA) gains two cases beside the build's three, for the other accepted actions of D3: "an accepted Next day stays busy through a read refused with a 429 that is not JSON, until a good read" and "an accepted choice keeps its options busy through a read refused with a 429 that is not JSON, until a good read". Each holds the action, refuses the next read, asserts the control stays `aria-disabled="true"` with no second request after a press and 1 s, then releases a good read and asserts the control is released and the status line is empty. Run `-g "an accepted"`: 5 passed; the whole file 89 passed (87 + 2); each of the five alone in reverse order on one fresh stack: passed. Browser total after QA: 228 + 2 (226 + 2 + 2 new).
+
+mutation: AC1 (Next day, choice) -- `|| outcome === 'error'` put back in the release condition of `readOnce` -> all 5 "an accepted ..." cases red, including "an accepted Next day stays busy ..." and "an accepted choice keeps its options busy ..." (control expected `aria-disabled="true"`, received none); reverted, `web/js/main.js` byte-identical (checksum unchanged, `git status --short` shows only the spec files).
+mutation: AC2 (the rejoin step) -- `releaseAt.set('new-game', Infinity)` added to the 200 branch of `leaveSeat` (a give-up that leaves the held release unreachable) -> the Give-up case red at its rejoin assertion "New game is not `aria-disabled`" (expected not "true", received "true"), the earlier steps green; reverted, `web/js/main.js` byte-identical.
+
+**Review additions (CR):** `tests/e2e/phases.spec.js` gains two cases: "an accepted New game is released by a read that says there is no game" (the `nogame` release of the Approach and D1) and "an accepted New game stays busy through reads that keep failing, with no second request, until a good read" (a paused clock: three refused reads over 10 s keep New game busy and a press sends nothing, then a good read releases it; the Never rule and D1). The new block's 429 entry is one shared constant (`refusedRead`); the choice case also checks that no option of its scene is enabled while the action waits; the Give-up case drops its 500 ms re-check, which could not fail. Comments: `render` in `main.js` (the new-game line only while seated) and `build` in `view.js` (what `ui.busy` holds). Runs on fresh `ocr-11-0cr-*` stacks: `phases.spec.js` 91 passed (89 + 2); `demo.test.sh` 56 passed, `api-docs.test.sh` 45 passed; `ci/gate.sh shell` PASS with no `ocr-*` stack up. The AC2 mutation (`seated &&` removed) was applied again to the edited Give-up case: red at the empty status line after Give up (expected "", received `R1.newGameWait`); reverted, `web/js/main.js` byte-identical. Browser total after review: 230 + 2 (228 + 2 + 2 new).
+
+mutation: no-game release -- `|| outcome === 'nogame'` dropped from the release condition of `readOnce` -> "an accepted New game is released by a read that says there is no game" red at "New game is not `aria-disabled`" (expected not "true", received "true"), the other six "an accepted ..." cases green; reverted, `web/js/main.js` byte-identical.
+mutation: reads that keep failing -- `|| (outcome === 'error' && from < number)` added to the release condition of `readOnce` (a second refused read releases) -> "an accepted New game stays busy through reads that keep failing ..." red at its busy check after the second refused read (expected `aria-disabled="true"`, received none), the other six "an accepted ..." cases green; reverted, `web/js/main.js` byte-identical.
+mutation: AC3 -- none applies: AC3 is a no-regression criterion, and its evidence is the suite itself. No existing case was changed, and with the new release condition every one passes: the implement pass's browser suite (226 + 2), then `phases.spec.js` whole after QA (89) and after this review (91).
 
 ## Auto Run Result
 

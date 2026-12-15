@@ -1892,6 +1892,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md#F2 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: Epic 9 retro F2 (re-checked at source by the Epic 9 lead); epic-9-retro item 79
 - 2026-12-14T22:38:14Z status=routed owner=11-0-epic-9-deferred-cleanup by=x0 note=owner decision U-174: next epic's X.0; Story 11.0 AC
+- 2026-12-15T00:23:40Z status=resolved-by:11-0-epic-9-deferred-cleanup by=adjudication note=web/js/main.js readOnce releases only on ok|nogame; phases.spec.js 7 'an accepted' cases (429, 500, reads that keep failing, nogame, Give up + rejoin, Next day, choice); smoke 232 browser + 37 contract pass
 
 ### DW-287: The proxy sample's per-address arithmetic holds only up to a queue of 30 behind one address; a deployment with queueCap above 30 could see queued seats refused
 - source: _bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md#F3 | severity: low | fix-risk: low | footprint: in-epic

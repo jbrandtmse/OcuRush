@@ -97,6 +97,7 @@ function render() {
   }
   let line = seated && seat.idleNotice !== null ? WORDS.idleNotice : readNotice || actionNotice || seatNotice;
   // A new game or a give-up on its way waits for the reset behind it: the line says what is happening until it is done.
+  // The new-game line shows only while the page is seated.
   if (!line && seated && ui.busy.has('new-game')) line = WORDS.newGameWait;
   else if (!line && ui.busy.has('give-up')) line = WORDS.giveUpWait;
   if (!line && !answered) line = WORDS.loading;
