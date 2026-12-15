@@ -124,3 +124,6 @@
 2026-12-15T10:07:46Z	Story 11.1c	fresh_check	classes=GingerbreadWeekContent,GingerbreadWeek,RushWeekContent,RushWeek,ContentReaders forward=22/22(ocr-11-1c-fresh1) reversed=22/22(ocr-11-1c-fresh2) repo_test=111(twice:CR+smoke) result=pass
 2026-12-15T10:08:19Z	Story 11.1c	committed	sha=7660ad2 branch=OCR-epic11 verified_on_origin=true submodules= ci=pending runs=49515189156(via ci-check/epic11-amd64; plain fast-forward push, first attempt) amendments=AD-4(spine,U-182)
 2026-12-15T10:08:19Z	Story 11.1c	story_cycle	plan_to_commit_min=273 implement_passes=1 reviews=1 rework=0 first_ci=pending models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh commit=7660ad2 build_sha=2b09dc3 result=season_gingerbread-week_built unit=828 ledger_filed=DW-289,DW-290,DW-291(wontfix-accepted) occurrence=DW-187 vetoes=U-181,U-182
+2026-12-15T10:09:45Z	Epic 11	protocol_violation	stage=prewarm kind=harness_async action=lead_waited fault=harness impact=none
+2026-12-15T10:09:45Z	Epic 11	epic_context_compiled	reason=planning_artifact_newer(spine_AD-4_amended_11.1c) lines=42 header=ok model=claude-opus-5-5 effort=high duration_ms=61454 tokens=67861
+2026-12-15T10:09:45Z	Story 11.1d	stage_spawned	stage=plan spawn_at=2026-12-15T10:09:45Z model=opus effort=high agent_name=11-1d-plan-1 cycle_iteration=1 prompt=scratchpad/plan-11-1d-prompt.txt ledger_inbox=DW-187
