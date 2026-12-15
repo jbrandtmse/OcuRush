@@ -96,11 +96,15 @@ On your own Supply Chain Orchestrator instance, OcuRush also installs as an IPM 
 
 <!-- ipm-commands -->
 ```
-zpm "load /home/irisowner/OcuRush"
+zpm "install ocurush"
 ```
 <!-- /ipm-commands -->
 
-It loads OcuRush from a clone of this repository in /home/irisowner/OcuRush. Give the folder you cloned to, one the instance can read.
+It installs OcuRush from the community package registry. If `zpm "repo -list"` in SC shows no repository, add the registry first:
+
+```
+zpm "repo -r -n registry -url https://pm.community.intersystems.com/"
+```
 
 Install it on a fresh instance of the contest image. The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes, a dashboard in the BI library, and the kit's and the season's rows. It also turns on IRIS BI for the product's web application, adds objects and attributes to the product's data model, and gives the game's engine a routine application and SQL privileges. The kit load needs internet access. If the kit tables already hold other rows, the install stops part way. There is no uninstall: to remove OcuRush, remove the instance.
 
