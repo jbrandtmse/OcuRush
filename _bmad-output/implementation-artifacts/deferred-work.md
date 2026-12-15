@@ -1264,6 +1264,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-15T00:33:46Z owner=11-1d-the-season-writer-s-guide by=spec_gate note=moved with Story 11.1's split (lead ruling, decide); Declined DW-187 in spec-11-1
 - 2026-12-15T02:41:00Z occurrence=11-1-a-second-season by=cr note=the slipsPerDayMin row (guide season.json table, Design.cls doc) does not say a slip range plus a damp-air rule needs a day-only humidity scene every day
 - 2026-12-15T09:02:38Z occurrence=11-1c-a-second-season by=cr note=guide :92-93 asks a dry sample on a crossing day; Gingerbread Week's damp Monday crossing is legal (no truck due); qualify it
+- 2026-12-15T11:41:06Z status=resolved-by:11-1d-the-season-writer-s-guide by=adjudication note=docs/content-guide.md adds slot labels, JSON types, example season, weather tables, event-to-scene, play-through faults, stack and reload paths; content-guide.test.sh 242 checks
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint

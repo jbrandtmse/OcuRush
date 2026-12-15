@@ -40,7 +40,7 @@ content/
 `season.json` is one JSON object. The game refuses a field that is not in these tables. The tables list each field, what it holds,
 whether it must be there, and its limits.
 
-The last column of each table, `JSON type`, is the JSON type the field must have: `string`, `integer` (a JSON number with no fraction part, so `"5"` and `1.5` are refused), `boolean` (`true` or `false`), `object`, `array of objects` or `array of strings`. A value of another type is a fault: `The value must be a string.`, `The value must be an integer.`, `The value must be true or false.`, `The value must be a JSON object.` or `The value must be a JSON array.` A null gives `The value must not be null.`
+The last column of each field table in this guide, `JSON type`, is the JSON type the field must have: `string`, `integer` (a JSON number with no fraction part, so `"5"` and `1.5` are refused), `boolean` (`true` or `false`), `object`, `array of objects` or `array of strings`. A value of another type is a fault: `The value must be a string.`, `The value must be an integer.`, `The value must be true or false.`, `The value must be a JSON object.` or `The value must be a JSON array.` A null gives `The value must not be null.`
 
 Ids (the season's, a scene's, an option's, a weather sample's) are lowercase kebab-case: lowercase letters and digits, joined by single
 dashes, starting with a letter. The season's id equals the name of its folder.
@@ -399,7 +399,7 @@ A sample you add is named in `ASSETS.md`, as its path in backticks: `tests/ci/re
 
 ## Which scene an event becomes
 
-Each game day the game looks for three kinds of event, one for each kind of scene, and each event becomes one scene.
+Each game day the game looks for three kinds of event, one for each kind of scene.
 
 - `supplier`: a truck of `lateTrucks` that slips on the day it is due. The slip rule decides whether it slips.
 - `expiry`: a lot that stops being good stock on the day, one that was good stock the day before and is not on the day. The game's rule for good stock is: "A lot is good stock while it expires more than 21 days after the game date."
@@ -675,7 +675,7 @@ bash ci/content-reload.sh "$(docker compose ps -q iris)" gingerbread-week
 bash ci/content-reload.sh "$(docker compose -p ocr-<story-key>-<purpose> ps -q iris)" <seasonId>
 ```
 
-- In an `iris session` in the namespace `SC`, which is what the script runs: `OcuRush.Install.Installer.ReloadSeason(id, contentDir, report)`. `id` is the season's id, `contentDir` is the folder that holds `art-ids.json`, `weather/` and the season, and `report` is the play-through's report, which the call fills in. It holds the turn, loads the season, starts a new game and plays the season through.
+- In an `iris session` in the namespace `SC`, which is what the script runs: `OcuRush.Install.Installer.ReloadSeason(id, contentDir, report)`. `id` is the season's id, `contentDir` is the folder inside the container that holds `art-ids.json`, `weather/` and the season (empty: the `content/` folder the instance was installed with), and `report` is the play-through's report, which the call fills in. It holds the turn, loads the season, starts a new game and plays the season through. `report` is an output argument: pass it as `.report`.
 - `OcuRush.Install.Installer.ActivateSeason(id, contentDir, replace)`. The install step runs it for the season its profile names, `OcuRush.Install.Installer.SEASONS`, which is `local:rush-week,demo:rush-week,test:fixture-3day`. `ReloadSeason` runs it with `replace` 1 when the reload cannot keep the game's dataset. With `replace` 0 it stops where the rows of another season are present, and with 1 it removes them first.
 
 ## Cutting days
@@ -736,7 +736,7 @@ and its message about each scene it did not see says which limit it was. If a se
 
 ## What fails a play-through
 
-The play-through fails, and the content gate writes no report, when it finds a fault. "Before you save" quotes the others. These are four more, as the class words them, with `<...>` for each value:
+The play-through fails, and the content gate writes no report, when it finds a fault. "Before you save" quotes some of the faults. Here are more, as the class words them, with `<...>` for each value:
 
 - An option that no game took: `The option <option> of the scene <scene> was never taken.`
 - A scene that no game reached: `The scene <scene> is unreachable: <reason>.` When a limit ended the search early, the reason ends with one of `The search stopped after <games> games, its limit, before every path was tried.` or `The search stopped after <seconds> s, its limit of 300 s, before every path was tried.`
