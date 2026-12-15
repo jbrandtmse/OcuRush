@@ -2,13 +2,21 @@
 title: "Story 11.1b: The advance's call on a slower CPU"
 type: 'chore'
 created: '2026-12-14'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '4583ade03605bf87f494068d4d3fa4e74aae5047'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      At 0.5 CPU the reset's maximum was over its 2 s limit in all three runs (2.89 s unprobed, 2.964 and 2.523 s probed), where Story 8.2b's M1 read 1.705 s at that cap on an earlier tree, so the unprobed 0.5-CPU gate failed on the reset.
+    evidence: |-
+      Recorded in the new platform-facts section (probe table and Reading) and in D8; the cause was not looked into and nothing was rerun, raised or excluded. The 2-CPU gate passes. Whether it is a defect to ledger is the Contest Planner's call (timing reds stay ledgered defects).
+    location: >-
+      docs/handoff/platform-facts.md (Story 11.1b section)
+    severity: medium
 ---
 
 <intent-contract>
@@ -102,6 +110,42 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-14 — Review pass
+- verdicts: 32 findings — high 0, medium 5, low 27, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Blind: the hosted-runner comparison cites 0.511 to 0.706 s, found nowhere in the section — the cited range was replaced by 0.521 to 0.704 s, the slowest advances' `call` of the three 0.5-CPU runs, named as such in the doc.
+  - `[low]` `[patch]` Blind: the Result bullet does not state the answer to DW-271 — a sentence was added after the `No cut:` lead (shares 49 and 48 percent, both sides 2.1 to 2.2 times, the demo host's growth not reproduced and not measured).
+  - `[medium]` `[defer]` Blind: the reset over its 2 s limit at 0.5 CPU is not ledgered — recorded in the spec `deferred:` list for the lead's harvest.
+  - `[low]` `[patch]` Blind: a garbled sentence about the phase-2 probe, and the discard is a code reading — reworded, and labeled (inference).
+  - `[low]` `[reject]` Blind: D7 says the first run's means are in the overhead table — the fix edits the spec, and the doc's own tables are correct.
+  - `[low]` `[reject]` Blind: Auto Run Result still says ready-for-dev — rewritten at finalize.
+  - `[low]` `[reject]` Blind: mutation coverage partial — each AC has its pinning mutations; two more were added for the changed checks.
+  - `[low]` `[patch]` Blind: step table shape and tolerance — mean and max cells must now be seconds with four decimals; the 0.0006 s tolerance stays (the table is measured once and sums within 0.0001 s today).
+  - `[low]` `[reject]` Blind: machine detail and load average in public text — the spec asks for the host as Story 9.0 prints it; they are measurements.
+  - `[low]` `[reject]` Blind: the probe's scope count and micro-benchmark are not reproducible — D2 and D4 keep probes out of the tree, and the doc says the cost is computed.
+  - `[low]` `[patch]` Edge: `cap_readings` matches the bare digits anywhere — now requires the Method's "read as" wording for both readings.
+  - `[low]` `[patch]` Edge: `slow_public` pipes under pipefail with `grep -q` — the section is captured into a variable first.
+  - `[low]` `[patch]` Edge: `adds_up` accepts non-numeric cells and has a flat tolerance — the numeric-cell check is added in `step_table`, the tolerance stays (see above).
+  - `[low]` `[reject]` Edge: only one break case — the other checks' reds are recorded as mutation lines; one break case is what the spec asks.
+  - `[medium]` `[patch]` Edge: 0.511 to 0.706 s unsourced — the same root cause as the first finding.
+  - `[low]` `[patch]` Edge: the unprobed and probed queue are not side by side — the doc now gives the queue of the unprobed gate runs and of probed run 2 for both caps.
+  - `[low]` `[reject]` Edge: D7 claim — same as the Blind D7 finding.
+  - `[low]` `[reject]` Edge: Auto Run Result status — same as above.
+  - `[low]` `[patch]` Verification gap: the 0.0006 s tolerance lets small rows vanish or be relabeled — non-numeric and blank cells are now red; a deleted or relabeled row of 0.0001 s is accepted as rounding-sized.
+  - `[low]` `[patch]` Verification gap: the cap-reading check is satisfied by the Reading bullet — same fix as the Edge finding, with a `mutation:` line.
+  - `[low]` `[reject]` Verification gap: the break case cannot tell missing share lines from a missing section — the real-doc mutation line covers the intended failure.
+  - `[low]` `[reject]` Verification gap: Reading and Result numbers are unpinned prose — a measured document; the arithmetic was checked by hand and by the sum check.
+  - `[low]` `[reject]` Verification gap, other: several new checks have no `mutation:` line — one demonstrated mutation per AC is the rule; the reviewer showed each can fail.
+  - `[low]` `[reject]` Verification gap, other: spec bookkeeping (status, Run record) — rewritten at finalize.
+  - `[low]` `[patch]` Verification gap, other: "at at 2 CPUs" in failure messages — the messages and the mutation line were corrected.
+  - `[low]` `[reject]` Intent: the weather wait counts as OcuRush, so the headline share is classification-sensitive — D3 fixes the sides, and the doc labels the reading an inference.
+  - `[medium]` `[patch]` Intent: the compared statistic (mean against the slowest three) and the cited range — the cited range was corrected (first finding).
+  - `[low]` `[reject]` Intent: the demo host's growth is not reproduced — the intent bars measuring the demo host; the doc says so.
+  - `[medium]` `[defer]` Intent: the 0.5-CPU reset failure is outside the test and the question — the same root cause as the deferred reset item.
+  - `[low]` `[reject]` Intent: the probe's cost is computed — the doc says so.
+  - `[low]` `[reject]` Intent: spec bookkeeping — rewritten at finalize.
+  - `[low]` `[reject]` Intent: the cut analysis is narrow — D3 sets the criteria, and the doc applies them.
+
 ## Design Notes
 
 **Governing decisions:** AD-1: the gateway boundary defines "the product's calls". AD-2: the steps of phases 1 and 2. AD-7: a cut changes `engineHash`, so both reports are regenerated. AD-12: throwaway stacks only. AD-15 and AD-17: no pool, poll, limit or target changes. AD-19: recorded weather. No AC contradicts an AD's Rule.
@@ -124,6 +168,11 @@ deferred: []
   - Anything else (for example building fewer cubes, or caching product reads) is recorded with its seconds as a candidate for the Contest Planner, not cut (the time box; tie-breaks 2 and 4).
 - D4. **No new committed probe field.** The report's `{call, queue, scenes, reraised}` probe stays as it is. Adding fields would change `src/OcuRush` and every report for a number that this story records once.
 - D5. **Public text:** the new section and the test's messages are public. Measurements only, no claim about the product beyond what was measured. The lead files them as a veto item, as for earlier platform-facts sections.
+- D6. (implement) **The probe is stack-based, not hand-timed per class.** A scratch timer class holds a process-private stack; each class method of the seven `OcuRush.Product` classes opens a scope at its top (exclusive seconds), and `Advance`, `Weather.Call` and `Turn.Advance` carry step marks. `Reset` was not copied: the four `SyncCubes` calls are timed by the product class's scopes (`LastCubeEventId`, `LockRows`, and `BuildOwnCubes` per cube are `OcuRush` rows by D3's exceptions). The probe's `call` equals the report's `call` of the slowest advances within 0.001 s. Reversible; nothing committed.
+- D7. (implement) **Second probed run at each cap.** The first probed run timed the three own cubes as one step; a second run timed each cube, so the candidate (the ledger cube's share) has its own seconds. The doc's table is the second run at each cap; the first run's means are in the doc's overhead table. The 2-CPU second run was made after the 0.5-CPU runs, with a recap back to 2 CPUs and `cpu.max` read as `200000 100000` first.
+- D8. (implement) **0.5 CPU failed the gate on the reset in all three runs** (2.89 s unprobed; 2.964 and 2.523 s probed). Recorded in the doc, not rerun, not raised; Story 8.2b's M1 read 1.705 s at that cap on an earlier tree, and the cause is not known. The Contest Planner should decide whether it is a ledgered defect.
+- D9. (implement) **Result: No cut.** The largest OcuRush step is the three own-cube builds in phase 2 (0.195 s at 0.5 CPU, 0.084 s at 2), whose result is used. The discarded result, `LastCubeEventId` plus `LockRows`, is 0.008 s at 0.5 CPU (under D3's 0.02 s floor). The ledger cube's build (0.080 s at 0.5 CPU, 0.029 s at 2) is a candidate for the Contest Planner, not cut (D3, last bullet).
+- D10. (implement) **The test sums the table.** `tests/ci/platform-facts.test.sh` checks that each cap's mean column adds up to the call its share line states (within 0.0006 s), and that the `OcuRush` rows add up to the share, so the table cannot drift from the share lines.
 
 ## Verification
 
@@ -153,7 +202,32 @@ Every command runs in the foreground with `timeout: 600000`, with its output in 
 - AC2: one added newline at the end of a `src/OcuRush` class → `bash ci/gate.sh content` red on both seasons.
 - AC3 (only with a cut): the cut reverted in a scratch copy loaded into the unit stack → the cut's pinning test red.
 
+**Mutations (Rule 19):**
+- mutation: AC1, the `OcuRush's own share:` lines removed from the real doc -> `tests/ci/platform-facts.test.sh` red on three checks, naming them ("needs one ... line for each cap, and has 0", "no share line at 2 CPUs", "no share line at 0.5 CPU"); the break case (a scratch copy without the lines, `fails_with`) passes in the unmutated run.
+- mutation: AC1, the `LockRows` row removed from the real doc's step table -> `platform-facts.test.sh` red: "the step table has no row for LockRows".
+- mutation: AC1, one 0.5-CPU mean of the step table raised by 0.01 s (the event cube's 0.0593 to 0.0693) -> `platform-facts.test.sh` red: "the step means at 0.5 CPU add up to 0.6159 s, not to the call of 0.606 s".
+- mutation: AC1, the Method's reading of `cpu.max` as `50000 100000` reworded in the real doc (the Reading bullet still holds the digits) -> `platform-facts.test.sh` red: "the section does not say that cpu.max was read as 50000 100000 for 0.5 CPU".
+- mutation: AC1, the `Repair` 2-CPU mean replaced by `n/a` in the real doc -> `platform-facts.test.sh` red (one check; the mean and max cells must be seconds with four decimals).
+- mutation: AC2, one newline added at the end of `src/OcuRush/Engine/Clock.cls` -> `bash ci/gate.sh content` red on both seasons ("the report's engine hash ... is not the source's"); the file was restored from a copy (same SHA-1 as before) and `git diff --stat` was unchanged.
+- AC3: not applicable, no cut landed.
+
+**Run record:** `bash tests/ci/platform-facts.test.sh` 18 passed, twice; `bash ci/gate.sh content`, `shell` (53 passed) and `paths`: PASS, with no `ocr-*` stack up; `git diff --stat 4583ade -- src/OcuRush content` empty. The measurement stack `ocr-11-1b-m1` was removed with `bash ci/stack.sh down ocr-11-1b-m1`.
+
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** A measurement story with no cut. Probed Rush Week play-throughs on a throwaway `local` stack at 2 CPUs and 0.5 CPU give the advance's call step by step: mean call 0.278 s and 0.606 s; OcuRush's own rows 0.137 s and 0.290 s (49 and 48 percent), the product's rows 0.141 s and 0.315 s. The largest OcuRush step is the three own-cube builds of phase 2 (0.195 s at 0.5 CPU), whose result is used. The discarded `LastCubeEventId` and `LockRows` cost 0.008 s, under D3's floor, so nothing under `src/OcuRush` or `content/` changed.
+
+**Files changed.**
+- `docs/handoff/platform-facts.md`: the new section "The advance's call on a slower CPU (measured, Story 11.1b)".
+- `tests/ci/platform-facts.test.sh`: 11 new checks and one break case (18 in all).
+- This spec.
+
+**Review.** 32 findings from four layers: patch rows 13 (the unsourced hosted-runner range, the Result's answer, a garbled sentence, the cap-reading scope, the SIGPIPE-prone pipe, numeric table cells, the queue values, the message typo), deferred 1 item (the reset over its limit at 0.5 CPU, two findings), rejected 17 with the reasons in the triage log. Follow-up review recommended: false (one patched medium entry, a doc range; no high).
+
+**Verification.** `bash tests/ci/platform-facts.test.sh` 18 passed (run twice after the last patch); `bash ci/gate.sh content`, `shell` and `paths` pass with no `ocr-*` stack up; `git diff --stat 4583ade -- src/OcuRush content` is empty; the measurement stack `ocr-11-1b-m1` was removed. No unit classes were run (no cut).
+
+**Residual risks.** The reset's maximum was over its 2 s limit at 0.5 CPU in all three runs (deferred item). The demo host's call growth is not reproduced by a quota on this host (inference in the doc). The ledger cube's build (0.080 s at 0.5 CPU) is a candidate for the Contest Planner, not cut.
