@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-14-2026 16:01
+last_updated: 12-14-2026 16:34
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -132,7 +132,10 @@ development_status:
 
   epic-11: in-progress
   11-0-epic-9-deferred-cleanup: done
-  11-1-a-second-season: backlog
+  11-1-a-second-season: ready-for-dev
+  11-1b-the-advance-s-call-on-a-slower-cpu: backlog
+  11-1c-a-second-season: backlog
+  11-1d-the-season-writer-s-guide: backlog
   epic-11-retrospective: optional
 action_items:
   - id: "epic-1-retro-item-1-split-ocurush-product-gateway-1-359-line"

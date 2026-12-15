@@ -1,0 +1,174 @@
+---
+title: 'Story 11.1: A second season, part 1: the live-weather loader check and the dashboard tied to Lots'
+type: 'feature'
+created: '2026-12-14'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
+warnings: ['oversized']
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** Two checks are missing before a second season can be written safely. First, the loader checks the `humidity` kind only on days that have a humidity scene. In live weather any day can be damp, so a designed week whose humidity scenes skip a day stops a live game's advance on a damp day (`Engine/Advance.cls:205-207`). The play-through cannot catch this, because it plays recorded weather (DW-267). Second, the dashboard's expiring figure has its own good-stock window (`BI/Figures.cls:82-93`) instead of the one rule in `OcuRush.Engine.Lots`. Its title types "21 days" (`BI/Dashboard.cls:43`), and no test ties either one to `Lots` (DW-244).
+
+**Approach:** Extend the loader's per-day check (`CheckDays`). A season with a slip range and a damp-air rule must have, on every day, a humidity scene whose only conditions are day conditions. Give `Lots` one pure predicate for "good on a date". Use it in `Lots.Good` and in `Figures.ExpiringUnits`, and pin the dashboard's figure and title to `Lots` with tests. Correct the content guide's check 10 so it stays true. Then regenerate both seasons' play-through reports, because `engineHash` changes. This is the first of four siblings that Story 11.1 is split into (see Design Notes).
+
+## Boundaries & Constraints
+
+**Always:**
+- The loader stays the only reader of content files and reads no engine setting (AD-6). It reports each fault once, with its file and JSON path, in its fixed order.
+- A "slip range" is what the play-through already uses (`PlayThrough.cls:725-729`): both `design.slipsPerDayMin` and `design.slipsPerDayMax` are given. A "damp-air rule" is `rules.humidity`. A day-only scene is one that `OnlyDayConditions` accepts.
+- Rush Week and `fixture-3day` still load with no fault, and their folders do not change. Only their `playthrough.json` reports are regenerated.
+- `Lots` stays the one rule for good stock (AD-14). The new predicate is pure, and `Lots.Good`'s results, order and signature do not change.
+- The dashboard's titles and figures show the same words and numbers as before. `Lots.MINDAYS` stays 21.
+- Comments state the contract only (Rule 14). Code is ASCII.
+- Gating runs use throwaway `ocr-11-1-*` stacks (AD-12). Slot A (`ocurush-slot-a`, namespace `SC`) is only for loading and compiling.
+
+**Never:**
+- No new event kind, condition, verb, slot, season field or schema property, and no class that holds a season fact (AD-4, AD-6). No change to `content/fixture-3day/` or `content/rush-week/` other than the two reports.
+- No change to the advance's handling of an event that matches no scene (AD-16), to weather modes, to `Config`, or to any timing limit, pool, poll or queue (AD-17).
+- No new season folder, no README change and no full rewrite of the guide in this story: those belong to the split siblings.
+- No live weather fetch in any gating test (AD-19).
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Designed week with a gap (DW-267) | 3 days, slip range 0..4, `rules.humidity`; one humidity scene `day-at-most 2` | Refused | One fault: `win/season.json` `$.scenes`, message starts `Day 3 ` and says that live weather can bring damp air on any day |
+| No slip range | Same scenes and rule, no `slipsPerDayMin`/`Max` | Accepted, no fault | No error expected |
+| Designed week covered | Slip range, damp-air rule, one humidity scene with no condition | Accepted, no fault | No error expected |
+| Designed week, day with only a gated humidity scene | Slip range, damp-air rule; day 3's only humidity scene has `units-at-least` | Refused by the existing catch-all fault only (`$.scenes`, "On day 3 ...") | No second fault for that day |
+| Designed week, damp-air rule, no humidity scene at all | Slip range, `rules.humidity`, no humidity scene | Refused by the existing `CheckDampScenes` fault only (`$.rules.humidity`) | No new fault |
+| Designed week, no damp-air rule | Slip range, no `rules.humidity`, no humidity scene | Accepted | No error expected |
+| Shipped seasons | `content/rush-week`, `content/fixture-3day` | Both accepted, no fault | No error expected |
+| Expiring units at the window's edges (DW-244) | Units expiring on the game date, the next day, the game date + `MINDAYS`, and + `MINDAYS` + 1 | `ExpiringUnits` counts the second and third only. That equals the units after the game date less the units of `Lots.Good`'s lots | No error expected |
+
+</intent-contract>
+
+## Code Map
+
+- `src/OcuRush/Content/Loader.cls:1202-1236` -- `CheckDays`: per day, per kind, `tHas` (a scene is allowed that day) and `tCatchAll` (a day-only one). The existing fault is "On day d every scene of the kind ... has a condition besides the day". The new check belongs in this loop (Rule 2: extend it).
+- `src/OcuRush/Content/Loader.cls:36` -- the doc list item that says "A kind with no scene on a day is not checked". It must name the new exception.
+- `src/OcuRush/Content/Loader.cls:380-389` -- `CheckDampScenes`: a damp-air rule with no humidity scene at all is already a fault. The new check adds none in that case.
+- `src/OcuRush/Content/Loader.cls:342-351` -- `Run` order: `CheckDampScenes` runs before `CheckDays`. `Loader.cls:1272-1304` -- `DayAllowed`, `OnlyDayConditions`, `DayBound`.
+- `src/OcuRush/Engine/PlayThrough.cls:725-729` -- the play-through's own "range given" test (`slipsPerDayMin`/`Max` both set). Use the same meaning.
+- `src/OcuRush/Engine/Advance.cls:205-207` -- the stop that DW-267 is about. Read-only.
+- `src/OcuRush/Test/ContentLoader.cls:292-326,388-400,533-552` -- the `Windows` XData cases, `WindowFiles` (a three-day `win` season with no range and no humidity rule) and `TestDayWindowsDecideTheLimits`. Extend the cases with optional design and rule fields instead of adding a parallel builder. `:447` -- `TestFixtureIsAccepted`.
+- `src/OcuRush/Test/RushWeekContent.cls:1-5` -- already pins Rush Week's damp-air catch-all on every day. Read-only.
+- `content/fixture-3day/scenes/humidity-damp-air.json` -- `day-at-most 2` with a later `dry-lot` (`after` 1). The fixture has no slip range, so it is not held to the rule (D2).
+- `src/OcuRush/Engine/Lots.cls:11,23-55` -- `MINDAYS`. `Good` compares `$Extract(expirationDate,1,10) ] asOf + minDays` inline: move this into the new predicate.
+- `src/OcuRush/BI/Figures.cls:79-93` -- `ExpiringUnits(byDate, today, days)`: its own window `(d ] today) && '(d ] today+days)`.
+- `src/OcuRush/BI/ExpiringKpi.cls:1-4,41` -- calls `ExpiringUnits(..., Lots.#MINDAYS)`. Its doc names the window's rule.
+- `src/OcuRush/BI/Dashboard.cls:43` -- the Expiring widget's title, "Stock expiring within 21 days of the game date, ...". The text stays as it is.
+- `src/OcuRush/Test/Dashboard.cls:17-27,61-81,196-233` -- `Widgets` XData title words, the title loop, `TestTheExpiringShareUsesTheGameDate` (its pure line hard-codes 21) and `AssertAgainstReference` (it writes its own window).
+- `docs/content-guide.md:450` -- check 10. `tests/ci/content-guide.test.sh:402-412,452` -- `check_ten_agrees` and its call. The break cases near `:594-606` show the pattern.
+- `ci/content-gate.sh`, `ci/stack.sh`, `ci/unit-test.sh`, `ci/gate.sh` -- regeneration and gates (the commands are under Verification).
+
+## Tasks & Acceptance
+
+**Execution:**
+1. `src/OcuRush/Content/Loader.cls` -- in `CheckDays`, when the design gives a slip range, the season has `rules.humidity` and at least one scene of kind `humidity` is read, find the first day from 1 to the last on which no humidity scene is allowed. Add one fault: file `<season>/season.json`, path `$.scenes`, message `Day <d> has no humidity scene whose only conditions are day conditions. A season with a slip range and a damp-air rule needs one on every day, because live weather can bring damp air on any day.` A day that has a humidity scene but no day-only one keeps only the existing fault. Update the doc list item at `:36` and `CheckDays`' doc to match. -- DW-267.
+2. `src/OcuRush/Test/ContentLoader.cls` -- let `WindowFiles` take an optional `range` (adds `slipsPerDayMin` 0 and `slipsPerDayMax` 4) and an optional `damp` (adds `rules.humidity` `{"threshold": 88, "items": ["PART001"]}`) from a case. Add the matrix's six loader rows as `Windows` cases. Each fault row asserts the file, the path and the day in the message, and each accepted row asserts zero faults. -- DW-267 pinning test.
+3. `src/OcuRush/Engine/Lots.cls` -- add `ClassMethod IsGood(expires As %String, asOf As %String, minDays As %Integer = {..#MINDAYS}) As %Boolean`, which is 1 when the date of `expires` (its first ten characters) is after `asOf` plus `minDays` days. It is pure. `Good` uses it for its date test. Its doc says that every reader of the window uses it. -- DW-244.
+4. `src/OcuRush/BI/Figures.cls` -- `ExpiringUnits` counts a date when it is after `today` and `'##class(OcuRush.Engine.Lots).IsGood(date, today, days)`. Default `days` to `Lots.#MINDAYS`. Update the doc of `Figures` and `ExpiringKpi` to say that the window is `Lots`'. -- DW-244.
+5. `src/OcuRush/Test/Dashboard.cls` -- (a) Replace the pure line at `:208-209` with the matrix's edge case. Build the dates from one fixed game date and `Lots.#MINDAYS`. Assert `ExpiringUnits` = the units after the date less the units of `Lots.Good` over the same lots, given as lot objects of one part. (b) Make `AssertAgainstReference` compute its expiring units from `Lots.Good` (per part of the listed lots) instead of its own window. (c) In `TestTheDashboardShowsTheSixFigures`, assert that the Expiring title holds `"within " _ ##class(OcuRush.Engine.Lots).#MINDAYS _ " days of the game date"`. -- DW-244 pinning tests.
+6. `docs/content-guide.md` -- make check 10 say the new rule in one added sentence after the existing one. Quote the new fault's words with `<d>` for the day, and keep every phrase that `check_ten_agrees` already reads. -- keeps the guide true of the code (D5).
+7. `tests/ci/content-guide.test.sh` -- extend `check_ten_agrees` to read the new fault's text from `Loader.cls` (`literal_text`) and require it in check 10. Add one break case: a scratch guide without the sentence fails, naming check 10.
+8. `content/fixture-3day/playthrough.json`, `content/rush-week/playthrough.json` -- regenerate both on throwaway stacks after the last source change (Verification). Commit only passing reports. -- AD-7.
+
+**Acceptance Criteria:**
+- AC1 (DW-267): Given a season whose design gives a slip range and whose rules give a damp-air rule, and whose humidity scenes leave some day with no day-only humidity scene, when `OcuRush.Content.Loader.Load` reads it (as `ReloadSeason`, `ActivateSeason` and `ci/content-reload.sh` do), then it is refused with exactly one new fault, on `<season>/season.json` at `$.scenes`, naming the first such day. A season with no slip range, a designed week with no damp-air rule, and a designed week covered on every day load with no new fault.
+- AC2: Given the shipped content folder, when Rush Week and `fixture-3day` are loaded, then both are accepted with no fault.
+- AC3 (DW-244): Given an installed instance at day 0 and again at day 1, when the dashboard's Expiring KPI is read, then its units expiring equal the units on hand after the game date less the units of `Lots.Good`'s lots at the game date. Its title says "within <`Lots.MINDAYS`> days of the game date". `Figures.ExpiringUnits` at the window's edges counts what `Lots.IsGood` leaves out, and nothing else.
+- AC4: Given `docs/content-guide.md`, when `tests/ci/content-guide.test.sh` runs, then check 10 quotes the loader's new fault and the suite passes. A scratch guide without the sentence fails, naming check 10.
+- AC5: Given the final tree, when both seasons' reports are regenerated and `bash ci/gate.sh content` runs, then both reports pass against the new `engineHash` and every timing is within AD-17's limits. No limit is changed.
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+**Governing decisions:** AD-4 (a season is content; no class holds a season fact), AD-6 (one loader, closed vocabularies, faults with file and path), AD-7 (`engineHash` changes, so both reports are regenerated and `ci/gate.sh` checks them), AD-12 (throwaway stacks), AD-14 (`Lots` is the one good-stock rule, and the dashboard is task 4), AD-16 (an event with no matching scene is a loader error where it can be found statically; DW-267 is such a case for designed weeks), AD-17 (no limit changed), AD-19 (recorded weather in gates). No AC contradicts an AD's Rule.
+
+**Lead rulings relied on:** R1 (a new season folder is not an AD-4 conflict; carried to 11.1c), R2 (split, engine changes first), R3 to R6 (carried to 11.1c as written), R7 (no limit raised), R8 (each sibling independently green; no partial season), R9 (continuity: 11.0 is page-only and shares no code; Rush Week's 6.1 and 6.2 specs and the guide were read for the seasons' rules).
+
+**Ledger inbox (Rule 17):** DW-267: tasks 1, 2 and 6, AC1 and AC2. DW-244: tasks 3 to 5, AC3.
+- Declined DW-271: moved to split sibling 11.1b.
+- Declined DW-187: moved to split sibling 11.1d.
+
+**Integration ACs (Rule 1/2):** `Lots.IsGood` is a shared function. `Consumed-by:` `Lots.Good` (packing, the expiry and humidity detectors, `GET /lots/next`) and `Figures.ExpiringUnits` → `ExpiringKpi` → the dashboard's Expiring widget. AC3 is the consumer AC: the KPI read through `%DeepSee` on a real instance gives `Lots.Good`'s reference. The loader check's `Consumed-by:` is Story 11.1c, whose season must pass it, and every `ReloadSeason`/`ActivateSeason`. `Consumes:` none new.
+
+**Extend, don't copy (Rule 2):** the loader check extends `CheckDays`' per-day, per-kind loop, and the tests extend `WindowFiles` and the `Windows` cases. `IsGood` takes the comparison out of `Good`, so `Good` and `ExpiringUnits` share one comparison instead of two copies.
+
+**Decided in-stage:**
+- D1. **Split into four siblings** (R2). The order is engine first, then the open-ended measurement, then the season, then the guide. 11.1 is deterministic and small. DW-271 is an open-ended stack measurement, so it is its own story and its result cannot hold up 11.1. A cut there lands before the new season's first report (R2's one regeneration). The guide (DW-187) was routed "where a second season is written" (Epic 5 decision sheet), so it follows the season and can use what writing it taught. Each sibling is green on its own. If 11.1b is not done by December 16, the lead may run 11.1c before it to protect R8's date. A later cut would then regenerate three reports, which is mechanical.
+- D2. **DW-267's scope is a designed week (a season with a slip range) that has a damp-air rule.** The rule is not universal because the fixture cannot meet it. Its humidity scene must stop at day 2 (`dry-lot` `after` 1 would fall due after day 3, a loader fault). A day-3 humidity scene would be unreachable in its recorded weather (day 3 is dry, `Test.Advance:754`), and an unreachable scene fails the play-through. Making day 3 damp would change the behavior of about 57 test classes that use the fixture. The check does not run at activation time either: the loader reads no engine setting (AD-6), the warm-up plays recorded weather in a live instance, and `ReloadSeason` skips `ActivateSeason` when only scenes change. "Designed week" is the play-through's own meaning (the three-kind rule), and the guide already uses it ("A season with no range, such as a small test season, is not held to it"). The test profile plays recorded weather only (`Installer.StepWeather`). The DW also allows a guide rule; this story does both. This is reversible inside the story.
+- D3. **The fault's words** (task 1) are public text that no PRD or UX document specifies. The lead files them as a veto item, together with D5's guide sentence.
+- D4. **DW-244 takes the DW's "or a test ties" branch for the title.** The title is static XData in a `%DeepSee` dashboard, so it cannot read a parameter. A test pins it to `Lots.MINDAYS` instead, and the words do not change. The figure itself now reads the rule from `Lots`.
+- D5. **The guide changes by one sentence** in check 10, so that it stays true once the loader changes. The full writer reference (DW-187) is 11.1d.
+- D6. Each fault is reported once. A day with gated-only humidity scenes keeps the existing catch-all fault. A damp-air rule with no humidity scene keeps `CheckDampScenes`' fault. The check reports the first uncovered day only, as the existing per-day faults do.
+- D7. Only `humidity` is checked. The other kinds come from the seeded world and the player's choices, which the play-through explores. Only damp air comes from live weather, which the play-through never plays.
+
+**Split: Story 11.1b: The advance's call on a slower CPU**
+As a player on the online demo, I want the advance's own work to take as little time as it can on a slow CPU, so that a day is ready close to its target on the demo host.
+- Given a throwaway stack capped with `OCR_STACK_CPUS` (`docker update --cpus`, as Story 8.2b M1) and Rush Week in recorded weather, when the advance's call is measured, then `docs/handoff/platform-facts.md` records where the call's time goes: OcuRush's own steps against the product's calls, including `SyncCubes`' `LastCubeEventId` and `LockRows` on phase 2 and reset step 4. Anything not measured is labelled (inference).
+- DW-271: on a slower CPU the advance's call grows 1.3-3x while the product's queue stays about 2 s. Measure where the call's time goes on a CPU-capped stack (`docker --cpus`) and cut OcuRush's own share if it is measurable, with no limit, pool, poll or queue changed (ledger; routed by burndown 2026-12-14).
+- Given a cut under `src/OcuRush`, when it lands, then every season's report is regenerated and passes, and `ci/gate.sh content` passes. With no measurable share, nothing under `src/OcuRush` changes and the measurement is the deliverable.
+
+**Split: Story 11.1c: A second season**
+As a returning player, I want a second season with a different week's trouble, so that I can play again and see other choices hold up.
+- **Given** a second season folder with its own design and scenes, **When** `ActivateSeason` or `ReloadSeason` selects it, **Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report. **And** the installer's profile or the README names how to choose it.
+- The season has fewer than five game days and its day 0 is 2026-12-11 (AD-4). Its id and code prefix collide with no `rush-week`/`RW-`, `fixture-3day` or kit uid prefix. Its trouble (shortages, late trucks, expiring lots, weather) differs from Rush Week's. Its names, labels and narrative are original plain US English, name no real company or person, and hold no ASCII digit outside `"literal": true` fields. They are recorded as "Decided in-stage" for the lead's veto (R3).
+- It is a designed week with a slip range, and it passes 11.1's live-weather check: a day-only humidity scene on every day when it has a damp-air rule. A content test pins this, like `Test.RushWeekContent`.
+- The default install season, the demo profile and the online demo stay on `rush-week` (R4). Weather is only recorded NWS samples, existing or newly recorded, each new one in `ASSETS.md` with source, fetch time and public-domain status. No gate fetches live weather (R5). Art uses existing ids where it can. Any new art is original, holiday-themed and in `ASSETS.md` (R6).
+- Its play-through meets AD-17's gate on the throwaway stacks unchanged. Its `maxScenesPerDay` sizes the pools as AD-15 says, and the clicks are measured at that size (R7). It is done and green by December 19, 2026. A season folder is only activatable once its report passes (R8).
+- The lead records the spine update (a third shipped season; the Deferred row "A second season" marked built) when it lands (R1).
+
+**Split: Story 11.1d: The season writer's guide**
+As a season writer, I want the content guide to tell me everything the loader, the generator and the gate expect, so that I can write a season without reading the code.
+- DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto).
+- The ledger's occurrences are covered too: the guide says that a season with no slip range is exempt from the three-kind rule, and that a three-scene day waits 2 s or more in the product's queue. `tests/ci/content-guide.test.sh` checks the new statements against the code. The text is public, so the lead files it as a veto item.
+
+## Verification
+
+**Shared surfaces:**
+- The loader's fault sets: the `Windows` cases and every test that asserts a whole fault list for a season with a slip range and a damp-air rule (search `src/OcuRush/Test` for `slipsPerDayMin` and `"humidity": {`; `PlayThroughFiveDay`'s season covers every day).
+- Guide check 10: `tests/ci/content-guide.test.sh` `check_ten_agrees`.
+- The dashboard: `Test.Dashboard` (the title words and the reference), and `tests/e2e/dashboard.spec.js` (titles and figures unchanged).
+- The engine hash: both `playthrough.json` reports.
+- The unit total: record the before count on the first run and expect +0 methods (the cases are added inside existing methods) unless a new `Test*` method is added, in which case expect that number more.
+
+Every test added or changed passes on a fresh environment, in either order.
+
+Every command runs in the foreground with `timeout: 600000`, with its output in a file under the session scratchpad. Never start a second copy of a command or end the turn while one runs. Stacks are named `ocr-11-1-*`. At most two `ocr-*` stacks are up at once, and each is removed by the agent that started it. A unit stack runs the classes built into it, so after a source change, rebuild it or load the changed classes into it. After every gate run before the final regeneration, run `git checkout -- content/<season>/playthrough.json`.
+
+**Commands:**
+- (loop) `bash ci/stack.sh up 11-1 u1`, then one call per class: `OCR_UNIT_STACK=ocr-11-1-u1 OCR_UNIT_CLASSES='<c>' bash ci/unit-test.sh` for `ContentLoader`, `RushWeekContent`, `RushWeekCut`, `PlayThroughFiveDay`, `SeasonReload`, `ReloadGuards`, `Dashboard`, `NextLot`, `World` -- expected: all passed.
+- (loop) `bash tests/ci/content-guide.test.sh` -- expected: pass, with the new check and break case.
+- (once) `OCR_STORY_KEY=11-1d OCR_STACK_PROFILE=local bash ci/e2e.sh browser e2e/dashboard.spec.js` -- expected: pass.
+- (once) Regeneration, after the last source change:
+  - `OCR_STACK_PROFILE=local OCR_STACK_CPUS=2 bash ci/stack.sh up 11-1 rw`, then `bash ci/content-gate.sh ocr-11-1-rw rush-week`;
+  - `bash ci/stack.sh up 11-1 cg`, then `bash ci/content-gate.sh ocr-11-1-cg fixture-3day`;
+  - remove both stacks, then `bash ci/gate.sh content`.
+  - Expected: PASS. Record each season's advance, click and reset maxima.
+- (once) The full unit suite on a fresh `ocr-11-1-f1` built from the final tree, in batches of about 100 tests, one call each: `OCR_UNIT_STACK=ocr-11-1-f1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh` -- expected: declared = passed = the new total.
+- (once) Hermeticity: `ContentLoader Dashboard` on a fresh stack, then `Dashboard ContentLoader` on another; `tests/ci/content-guide.test.sh` twice -- expected: all green.
+- (once) `bash ci/gate.sh shell`, then `bash ci/gate.sh paths`, with no `ocr-*` stack up -- expected: PASS.
+
+**Pinning mutations** (each applied, observed red, reverted, the tree byte-identical, then recorded here as a `mutation:` line):
+- AC1: the new check's condition replaced by `0` in `CheckDays` → `ContentLoader` "designed week with a gap" case red.
+- AC2: the slip-range condition dropped from the new check → `ContentLoader.TestFixtureIsAccepted` red (the fixture's day 3).
+- AC3: `ExpiringUnits` back to its own window with `days + 1` → `Dashboard` edge case red. `Lots.MINDAYS` 21 → 20 → the Expiring title assertion red.
+- AC4: check 10's new sentence removed from `docs/content-guide.md` → `content-guide.test.sh` red, naming check 10.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
