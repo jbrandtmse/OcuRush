@@ -1929,3 +1929,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: out-of-footprint
 - evidence: tests/contract/reload.spec.js reloads fixture-3day only; GingerbreadWeek activates through ActivateSeason; row 7 ran once with docker compose -p ocr-11-1c-gw
 - 2026-12-15T09:02:45Z status=wontfix-accepted owner=11-1c-a-second-season by=cr note=reopen_if=ci/content-reload.sh or Installer.ReloadSeason changes while reload.spec.js still reloads only fixture-3day
+
+### DW-292: OcuRush.Content.Design slipsPerDayMin doc comment omits that a slip range plus the humidity rule needs a day-only humidity scene every day
+- source: spec-11-1d-the-season-writer-s-guide.md | severity: low | fix-risk: low | footprint: in-footprint
+- evidence: src/OcuRush/Content/Design.cls slipsPerDayMin comment; Loader.CheckDays tDesigned; guide row fixed by 11.1d (D12)
+- 2026-12-15T10:17:50Z status=wontfix-accepted owner=11-1d-the-season-writer-s-guide by=spec_gate note=reopen_if=the next src/OcuRush change that regenerates the three reports (fix the comment then)
