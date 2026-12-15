@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-14-2026 13:17
+last_updated: 12-15-2026 06:03
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -130,9 +130,13 @@ development_status:
   10-1-a-superset-report-that-helps-sam-decide: backlog
   epic-10-retrospective: optional
 
-  epic-11: backlog
-  11-1-a-second-season: backlog
-  epic-11-retrospective: optional
+  epic-11: done
+  11-0-epic-9-deferred-cleanup: done
+  11-1-a-second-season: done
+  11-1b-the-advance-s-call-on-a-slower-cpu: done
+  11-1c-a-second-season: done
+  11-1d-the-season-writer-s-guide: done
+  epic-11-retrospective: done
 action_items:
   - id: "epic-1-retro-item-1-split-ocurush-product-gateway-1-359-line"
     epic: 1
@@ -657,7 +661,7 @@ action_items:
       does (changes no setting; it starts a new game) and uses one dashboard sign-in
       wording shared with the installer last line (public text, veto window)"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-69-r1-epic-9-retro-review-a-per-address-lim"
     epic: 8
@@ -665,7 +669,7 @@ action_items:
       enough for a seated page, plus a /state flood check in demo-test.sh; the Contest
       Planner redeploys the proxy sample"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-70-r12-spec-reconciliation-amend-story-8-2c"
     epic: 8
@@ -673,7 +677,7 @@ action_items:
       part 6 is the Contest Planner Firefox and Safari hand check (U-160), with an
       AMENDED marker"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-71-r4-r7-r13-story-9-1-or-epic-9-x-0-time-a"
     epic: 8
@@ -681,21 +685,21 @@ action_items:
       log; config lower bounds above the page poll intervals with DW-274; install
       scripts read Installer.TESTONLY"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-72-r2-r5-r6-r8-r9-r10-ledger-each-as-wontfi"
     epic: 8
     action: "R2, R5, R6, R8, R9, R10: ledger each as wontfix-accepted with its reopen
       condition at Epic 9 retro review"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-73-process-push-the-ci-proof-branch-only-th"
     epic: 8
     action: "Process: push the CI proof branch only through one shell function that
       never passes -f (a written correction did not hold twice)"
     owner: "lead"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-74-confirm-https-demo-ocurush-com-ocurush-s"
     epic: 8
@@ -737,14 +741,14 @@ action_items:
       data model, the dashboard in the BI library and the engine routine application
       and SQL privileges; repo.test.sh pins the words"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
   - id: "epic-9-retro-item-79-f2-next-x-0-an-accepted-action-stays-bus"
     epic: 9
     action: "F2 (next X.0): an accepted action stays busy on a refused (429) read
       and is released only on an ok or nogame read; add the phases.spec.js case"
     owner: "next epic X.0"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
   - id: "epic-9-retro-item-80-f3-next-x-0-ledger-the-queue-cap-above-3"
     epic: 9
@@ -752,7 +756,7 @@ action_items:
       with reopen_if a stored queueCap above 30, or note the limit in the proxy sample
       comment"
     owner: "next epic X.0"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
   - id: "epic-9-retro-item-81-process-p2-p4-edit-epics-md-only-through"
     epic: 9
@@ -760,5 +764,39 @@ action_items:
       that checks the heading count, and push the CI proof only through one shell
       function without -f"
     owner: "lead"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
+  - id: "epic-11-retro-item-82-make-ci-unit-test-sh-refuse-an-ocr_unit_"
+    epic: 11
+    action: "Make ci/unit-test.sh refuse an OCR_UNIT_CLASSES that is set but empty,
+      with a case in tests/ci/unit-test.test.sh (next X.0)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-83-ledger-the-fixture-3day-live-weather-res"
+    epic: 11
+    action: "Ledger the fixture-3day live-weather residual left by DW-267 narrowing,
+      with a reopen condition"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-84-decide-dw-293-hosted-click-1-211-s-at-ed"
+    epic: 11
+    action: "Decide DW-293 (hosted click 1.211 s at ed2b91b): rerun once, accept as
+      runner variance, or investigate the read and close steps (inbox U-184)"
+    owner: "Contest Planner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-85-process-report-a-before-and-after-compar"
+    epic: 11
+    action: "Process: report a before-and-after comparison only when both sides have
+      clean runs, and name any open hosted red on epic_status_done"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-86-move-the-three-number-word-helpers-into"
+    epic: 11
+    action: "Move the three number-word helpers into tests/ci/lib.sh on the next touch"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"

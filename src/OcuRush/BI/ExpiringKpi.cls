@@ -1,7 +1,8 @@
 /// The dashboard's figure of stock that expires soon: the units on hand whose expiry date is after the game date
 /// (<method>OcuRush.Engine.Clock.Today</method>) and not after the game date plus <parameter>OcuRush.Engine.Lots.MINDAYS</parameter> days, as a share of all
 /// units on hand, from the cube <b>OcuRushStockCube</b> (<class>OcuRush.BI.Late.StockCube</class>). The rule of the window is
-/// <method>OcuRush.BI.Figures.ExpiringUnits</method>. With no unit on hand it shows no share and says why, first. The cube is as current as the install, the last reset
+/// <method>OcuRush.BI.Figures.ExpiringUnits</method>, which asks <method>OcuRush.Engine.Lots.IsGood</method>: the window is the one rule of
+/// <class>OcuRush.Engine.Lots</class>. With no unit on hand it shows no share and says why, first. The cube is as current as the install, the last reset
 /// and the board that ends the season (<method>OcuRush.Engine.Reset.DashboardCubes</method>), and the figure's note says so (<parameter>ASOF</parameter>).
 Class OcuRush.BI.ExpiringKpi Extends %DeepSee.KPI
 {

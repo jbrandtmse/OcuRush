@@ -1261,6 +1261,10 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T04:17:47Z occurrence=6-1-the-generator-designs-the-week by=cr note=the guide exempts a season with no slip range from the three-kind rule and never says a three-scene day waits 2 s or more in the product's queue
 - 2026-12-14T08:32:31Z occurrence=8-3-the-readme
 - 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
+- 2026-12-15T00:33:46Z owner=11-1d-the-season-writer-s-guide by=spec_gate note=moved with Story 11.1's split (lead ruling, decide); Declined DW-187 in spec-11-1
+- 2026-12-15T02:41:00Z occurrence=11-1-a-second-season by=cr note=the slipsPerDayMin row (guide season.json table, Design.cls doc) does not say a slip range plus a damp-air rule needs a day-only humidity scene every day
+- 2026-12-15T09:02:38Z occurrence=11-1c-a-second-season by=cr note=guide :92-93 asks a dry sample on a crossing day; Gingerbread Week's damp Monday crossing is legal (no truck due); qualify it
+- 2026-12-15T11:41:06Z status=resolved-by:11-1d-the-season-writer-s-guide by=adjudication note=docs/content-guide.md adds slot labels, JSON types, example season, weather tables, event-to-scene, play-through faults, stack and reload paths; content-guide.test.sh 242 checks
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1647,6 +1651,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: BI/Figures.cls:84-89; Engine/Lots.cls:1-5 the one rule for good stock; Test/Dashboard.cls:224; BI/Dashboard.cls:43 types 21 days
 - 2026-12-13T00:18:56Z status=routed owner=9-1-a-second-season by=x0 note=Epic 7 retro R2+R5: a second season is when the window could change; the figure and title read Lots (MINDAYS and the window), or a test ties them
 - 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
+- 2026-12-15T03:53:57Z status=resolved-by:11-1-a-second-season by=adjudication note=Lots.IsGood is the one date test for Lots.Good and Figures.ExpiringUnits; LotsWindow edges; Dashboard ties the title to Lots.MINDAYS and the KPI (DeepSee) to Lots.Good
 
 ### DW-245: Epic 7 retro lows R8-R12, R14: empty cube name in dashboard-cube-not-built rows; ClearSceneWork's shared 30 s budget with no deadline test; open panels never pruned; a stale read notice outranks the waiting lines; no test of a failed give-up that resumes reading; duplicated watchState and Errors helpers
 - source: epic-7-retro-2026-12-13.md | severity: low | fix-risk: low | footprint: in-epic
@@ -1779,6 +1784,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Advance.cls:207 stops the advance; Installer.StepWeather stores live for local and demo; content/fixture-3day humidity scene is day-at-most 2 of 3 days; Rush Week covers every day
 - 2026-12-14T08:32:31Z status=routed owner=9-1-a-second-season by=cr note=a loader check (or a guide rule) that humidity has a day-only scene on every day when the season can play live; Rush Week is safe
 - 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
+- 2026-12-15T03:53:57Z status=resolved-by:11-1-a-second-season by=adjudication note=Loader.CheckDays refuses a designed week (slip range) with a damp-air rule whose humidity scenes leave a day uncovered: one fault on season.json $.scenes naming the first such day; ContentLoader Windows cases (single, two-day, between, from day 2, no damp rule); guide check 10; scope D2 is veto U-176
 
 ### DW-268: The README's and the season page's 'raise a late truck and an expiring lot' days are pinned only as the days that are not damp; no test reads which days have a crossing lot
 - source: spec-8-3-the-readme.md | severity: low | fix-risk: med | footprint: in-story
@@ -1804,6 +1810,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T13:30:44Z occurrence=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=SyncCubes now also runs LastCubeEventId and LockRows on advance phase 2 and reset step 4 (probe discarded); local 2-CPU: no growth; include in the measurement
 - 2026-12-14T15:07:09Z owner=9-1-a-second-season by=burndown note=overflow: remainder 2 under cap 8, no entry with 2 occurrences, so no burn-down story; Epic 9's X.0 fix-or-close pass takes it (measure the advance call on a CPU-capped stack; no limit, pool, poll or queue changed)
 - 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
+- 2026-12-15T00:33:46Z owner=11-1b-the-advance-s-call-on-a-slower-cpu by=spec_gate note=moved with Story 11.1's split (lead ruling, decide); Declined DW-271 in spec-11-1
+- 2026-12-15T02:41:00Z occurrence=11-1-a-second-season by=cr note=11.1 rush-week report (OCR_STACK_CPUS=2): advance max 2.404 s over the 2 s target, within the 4 s limit; slowest call 0.273 s, queue 1.995 s
+- 2026-12-15T05:28:22Z status=resolved-by:11-1b-the-advance-s-call-on-a-slower-cpu by=adjudication note=measured on a CPU-capped stack (2 and 0.5 CPU): docs/handoff/platform-facts.md 'The advance's call on a slower CPU (measured, Story 11.1b)'; OcuRush's own share about 48 percent; no cut qualified (discarded work 0.008 s under the 0.02 s floor); candidate ledger-cube build recorded; 40 checks in tests/ci/platform-facts.test.sh
 
 ### DW-272: The doc comments of Turn.Join and Turn.Leave still say a join that finds the seat free is seated before the answer and a leave's handover runs before it; since D12 a busy turn skips the handover at once
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: low | fix-risk: med | footprint: in-story
@@ -1887,3 +1896,57 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-9-0-epic-8-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: Config.cls:91; Log.Full is 1 while a log-full row exists, which only Purge removes (Log.cls Purge)
 - 2026-12-14T19:24:35Z status=wontfix-theoretical owner=9-0-epic-8-deferred-cleanup by=cr note=real if anything but Log.Purge deletes engine-log rows on a live instance, or Purge's log-full delete fails
+
+### DW-286: A refused GET /state read (429 or error) re-enables an accepted action's control before the game answers; release it only on an ok or nogame read
+- source: _bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md#F2 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Epic 9 retro F2 (re-checked at source by the Epic 9 lead); epic-9-retro item 79
+- 2026-12-14T22:38:14Z status=routed owner=11-0-epic-9-deferred-cleanup by=x0 note=owner decision U-174: next epic's X.0; Story 11.0 AC
+- 2026-12-15T00:23:40Z status=resolved-by:11-0-epic-9-deferred-cleanup by=adjudication note=web/js/main.js readOnce releases only on ok|nogame; phases.spec.js 7 'an accepted' cases (429, 500, reads that keep failing, nogame, Give up + rejoin, Next day, choice); smoke 232 browser + 37 contract pass
+
+### DW-287: The proxy sample's per-address arithmetic holds only up to a queue of 30 behind one address; a deployment with queueCap above 30 could see queued seats refused
+- source: _bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md#F3 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Epic 9 retro F3; epic-9-retro item 80; the default and the demo profile keep queueCap at or below 30
+- 2026-12-14T22:38:14Z status=wontfix-accepted owner=11-0-epic-9-deferred-cleanup by=x0 note=reopen_if=a deployment stores queueCap above 30 (owner decision U-174: low, deferred as proposed)
+
+### DW-288: At 0.5 CPU the reset's maximum is over its 2 s limit (2.89 s unprobed, 2.964 and 2.523 s probed on the Epic 11 tree); Story 8.2b M1 read 1.705 s at that cap
+- source: spec-11-1b-the-advance-s-call-on-a-slower-cpu.md | severity: med | fix-risk: high | footprint: out-of-footprint
+- evidence: 11.1b measurement; lead comparison on the epic's base 613c10f at 0.5 CPU, same machine: reset 2.616 s (advance 5.775 s, click 11.017 s in that run), so not an Epic 11 regression; 2-CPU and hosted gates pass
+- 2026-12-15T04:53:04Z status=escalated owner=burndown by=harvest note=for the decision sheet and the Contest Planner (a timing red stays a ledgered defect; nothing rerun, raised or excluded); cause unknown (machine load at the cap, or an older change since 8.2b)
+- 2026-12-15T05:19:35Z status=escalated owner=burndown by=cr note=cr caveat: the base 613c10f run was disturbed (click 11.017 s, advance 5.775 s), so not-a-regression is unproven
+- 2026-12-15T05:34:06Z occurrence=11-1b-the-advance-s-call-on-a-slower-cpu by=lead note=second comparison at 0.5 CPU, same machine, back to back, unprobed Rush Week gate: base 613c10f reset 2.389 s (advance 3.71, click 7.912); epic head e043b12 reset 4.189 s (advance 5.099, click 1.911). Base runs: reset 2.616, 2.389; epic-tree runs: 2.89, 2.964, 2.523, 4.189. Both trees fail at this cap and the cap is noisy here; the epic tree's resets read higher, so an Epic 11 share is NOT ruled out (inconclusive). 2-CPU (reset 0.482 s) and hosted gates pass.
+- 2026-12-15T05:34:20Z occurrence=11-1b-the-advance-s-call-on-a-slower-cpu by=lead note=(inference) Epic 11's engine changes since 613c10f are Loader (load only), Figures/ExpiringKpi (KPI query only), Config VERSION, and Lots.Good computing its date limit per lot through IsGood (two date conversions per lot, about 120 lots: well under a millisecond); none is on the reset's path, so the reset spread at 0.5 CPU is more likely the cap's noise on this machine than Epic 11; not measured per step
+- 2026-12-15T12:01:12Z status=decision-pending owner=burndown by=unattended note=inbox=U-186
+- 2026-12-15T14:02:59Z status=wontfix-accepted owner=burndown by=owner note=U-186 accepted for the contest: AD-17 limits are judged at the 2-CPU gate, the hosted amd64 runner (reset 0.482 s and 0.735 s, both pass) and the 4-vCPU demo host; 0.5 CPU is a stress measurement, not a supported host; no raise, no exclusion. reopen_if=post-contest performance work starts, or a supported host below 2 CPU (first candidate: the ledger cube build, 0.080 s)
+
+### DW-289: Gingerbread Week reuses ten of Rush Week's stakes, recommendation and overnight lines word for word, where the spec asks for new holiday text
+- source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: content/gingerbread-week/scenes: 34 of 63 distinct strings equal Rush Week's (13 labels and 11 outcomes, the reused verb patterns; 5 stakes, 3 recommendations, 2 overnight lines); every situation is new
+- 2026-12-15T09:02:45Z status=wontfix-accepted owner=11-1c-a-second-season by=cr note=reopen_if=the lead's R3 veto of the scene text asks for new wording of the shared stakes, recommendation or overnight lines
+
+### DW-290: GingerbreadWeek repeats RushWeek's activation hooks, timing parameters and properties instead of sharing a season test base
+- source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: src/OcuRush/Test/GingerbreadWeek.cls:10-48 repeats src/OcuRush/Test/RushWeek.cls:10-48 (about 30 lines); spec D6: a RushWeek subclass would inherit Rush Week's pins, a shared base rewrites a passing class
+- 2026-12-15T09:02:45Z status=wontfix-accepted owner=11-1c-a-second-season by=cr note=reopen_if=a third season's instance test copies OnBeforeAllTests/OnAfterAllTests again (Rule 2: extract a shared base then)
+
+### DW-291: No automated test chooses a season other than fixture-3day with ci/content-reload.sh and reads it back from GET /ocurush/api/state; 11.1c row 7 was a run by hand
+- source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: tests/contract/reload.spec.js reloads fixture-3day only; GingerbreadWeek activates through ActivateSeason; row 7 ran once with docker compose -p ocr-11-1c-gw
+- 2026-12-15T09:02:45Z status=wontfix-accepted owner=11-1c-a-second-season by=cr note=reopen_if=ci/content-reload.sh or Installer.ReloadSeason changes while reload.spec.js still reloads only fixture-3day
+
+### DW-292: OcuRush.Content.Design slipsPerDayMin doc comment omits that a slip range plus the humidity rule needs a day-only humidity scene every day
+- source: spec-11-1d-the-season-writer-s-guide.md | severity: low | fix-risk: low | footprint: in-footprint
+- evidence: src/OcuRush/Content/Design.cls slipsPerDayMin comment; Loader.CheckDays tDesigned; guide row fixed by 11.1d (D12)
+- 2026-12-15T10:17:50Z status=wontfix-accepted owner=11-1d-the-season-writer-s-guide by=spec_gate note=reopen_if=the next src/OcuRush change that regenerates the three reports (fix the comment then)
+- 2026-12-15T10:50:00Z occurrence=11-1d-the-season-writer-s-guide by=harvest note=implement review deferred the same Design.cls:36 comment gap
+
+### DW-293: Hosted amd64 rush-week click 1.211 s past its 1 s limit at ed2b91b (g3 d3 supplier-wednesday: read 0.646, close 0.599 s)
+- source: spec-11-1d-the-season-writer-s-guide.md | severity: high | fix-risk: med | footprint: out-of-footprint
+- evidence: run 49532860827: clickToApplied max 1.211 s (sent .061 facts .113 read .646 close .599 state .047), next 0.411; advance 2.745 s, reset 0.735 s; same engine green at 7660ad2 run 49515189156
+- 2026-12-15T11:53:43Z status=escalated owner=burndown by=lead note=U-136: hosted click red is a defect; no rerun, raise or exclusion without the Planner; 11.1d changed docs/tests only
+- 2026-12-15T12:01:12Z status=decision-pending owner=burndown by=unattended note=inbox=U-187
+- 2026-12-15T14:02:59Z status=wontfix-accepted owner=burndown by=owner note=U-187 ruled a hosted latency spike (read 0.646 s + close 0.599 s in the product; 11.1d changed only docs/content-guide.md and its shell test; engine green hosted at four earlier heads); no rerun of ed2b91b (U-136). reopen_if=the release's amd64 run on main is red on any limit (goes to the Planner, no waiver)
+
+### DW-294: fixture-3day can stop an advance in live weather: no slip range, so 11.1's humidity-coverage check does not hold it; its only humidity scene is day-at-most 2 of 3 days
+- source: epic-11-retro-2026-12-15.md | severity: med | fix-risk: low | footprint: in-footprint
+- evidence: spec-11-1-a-second-season.md:262 residual; content/fixture-3day humidity scene day-at-most 2; Loader.CheckDays tDesigned needs both slip ends and the humidity rule
+- 2026-12-15T12:01:00Z status=wontfix-accepted owner=11-1-a-second-season by=retro note=reopen_if=a profile plays fixture-3day with live weather (today only the test profile, recorded samples)

@@ -1,0 +1,44 @@
+{
+  "id": "supplier-wednesday-rushed-again",
+  "on": {
+    "kind": "supplier",
+    "when": [
+      {
+        "condition": "day-at-least",
+        "value": 3
+      },
+      {
+        "condition": "day-at-most",
+        "value": 3
+      },
+      {
+        "condition": "option-chosen",
+        "option": "tuesday-truck-rush"
+      }
+    ]
+  },
+  "art": "late-truck-bay",
+  "mood": "urgent",
+  "situation": "You paid to rush a truck in yesterday, and today another one from {supplier} is late: {units} units of parts, due on {due} and now expected on {arrives}.",
+  "stakes": "The parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time. Rushing again turns one fee into a habit.",
+  "recommendation": "Rush this one only if the kit baskets cannot be finished without it.",
+  "options": [
+    {
+      "id": "wednesday-rush-again",
+      "label": "Pay to rush this one too",
+      "outcome": "The truck pulls in today, {date}, and its parts go straight to the packing line. The rush costs a fee.",
+      "effects": [
+        {
+          "verb": "expedite-truck",
+          "fee": 9
+        }
+      ]
+    },
+    {
+      "id": "wednesday-hold-off",
+      "label": "Hold off and wait",
+      "outcome": "This choice costs nothing. The truck stays on the road and is expected on {arrives}.",
+      "effects": []
+    }
+  ]
+}

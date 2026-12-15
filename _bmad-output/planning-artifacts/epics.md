@@ -1492,11 +1492,58 @@ So that I see an external BI tool helping Sam make a decision.
 
 A second, shorter season from the same generator. Governing decision: AD-4. [ADDED 2026-12-14, owner decision U-171 (relayed by the Contest Planner): moved unchanged from Epic 9 (Story 9.1). If time allows: done and green by December 19, otherwise it waits until after the contest; no partial season ships.]
 
+### Story 11.0: Epic 9 Deferred Cleanup
+
+As a player,
+I want an action the game accepted to stay busy until the game really answers,
+So that a refused read cannot let me press it twice.
+[ADDED 2026-12-14, Epic 11 retro review; owner decision U-174 (relayed by the Contest Planner): Epic 9 retro F2 goes to the next epic's X.0, ahead of the season.]
+
+**Acceptance Criteria:**
+
+**Given** a seated page whose action (for example New game) the server has accepted
+**When** the next `GET /state` read is refused (429 or any error)
+**Then** the action's control stays busy, and it is released only on an `ok` or `nogame` read
+**And** a `phases.spec.js` case shows it: an accepted action, then a 429 read, then the control is still busy; then a good read releases it
+- DW-286: Epic 9 retro F2: a refused read re-enables an accepted action (ledger; epic-9-retro item 79; owner decision U-174)
+
 ### Story 11.1: A second season
+
+As a returning player,
+I want the loader and the dashboard to hold the rules a second season relies on,
+So that a new season that can play live cannot stop on a damp day, and the dashboard counts good stock the way the game does.
+[AMENDED 2026-12-15, Epic 11 lead ruling (Rule 5 tier-2 split into siblings planned next in this epic, within the policy's split_children; unattended decide): Story 11.1 is split four ways. 11.1 keeps its key and takes the engine-side checks (DW-267, DW-244); 11.1b takes DW-271; 11.1c takes the season and this story's original acceptance criteria word for word; 11.1d takes DW-187. No acceptance criterion is dropped. Planned in spec-11-1-a-second-season.md, Design Notes D1.]
+
+**Acceptance Criteria:**
+
+**Given** a designed week (a season with a slip range) that has a damp-air rule
+**When** the loader checks it
+**Then** every day has a humidity scene with only day conditions, or the loader reports the first uncovered day with its file and path, and `docs/content-guide.md` says so
+**And** the dashboard's expiring figure reads the good-stock rule from `Lots`, a test ties its title to `Lots.MINDAYS`, and both seasons' play-through reports are regenerated and pass
+- DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
+- DW-267: in live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene, so a season whose humidity scenes skip a day stops a live advance on a damp day; add a loader check (or a guide rule) that a season that can play live has a day-only humidity scene on every day (Rush Week is safe) (ledger; routed by code review 2026-12-14)
+
+### Story 11.1b: The advance's call on a slower CPU
+
+As a player on the online demo,
+I want the advance's own work to take as little time as it can on a slow CPU,
+So that a day is ready close to its target on the demo host.
+[ADDED 2026-12-15, split from Story 11.1 (lead ruling; see 11.1's note).]
+
+**Acceptance Criteria:**
+
+**Given** a throwaway stack capped with `OCR_STACK_CPUS` and Rush Week in recorded weather
+**When** the advance's call is measured
+**Then** `docs/handoff/platform-facts.md` records where the call's time goes, OcuRush's own steps against the product's calls, and anything not measured is labelled (inference)
+**And** a cut under `src/OcuRush`, if any, regenerates every season's report, which passes; with no measurable share nothing under `src/OcuRush` changes and the measurement is the deliverable
+- DW-271: on a slower CPU the advance's call grows 1.3-3x while the product's queue stays about 2 s; measure where the call's time goes on a CPU-capped stack (`docker --cpus`) and cut OcuRush's own share if it is measurable, with no limit, pool, poll or queue changed (ledger; routed by burndown 2026-12-14)
+
+### Story 11.1c: A second season
 
 As a returning player,
 I want a second season with a different week's trouble,
 So that I can play again and see other choices hold up.
+[ADDED 2026-12-15, split from Story 11.1 (lead ruling; see 11.1's note): this story carries Story 11.1's original acceptance criteria word for word.]
 
 **Acceptance Criteria:**
 
@@ -1504,7 +1551,22 @@ So that I can play again and see other choices hold up.
 **When** `ActivateSeason` or `ReloadSeason` selects it
 **Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
 **And** the installer's profile or the README names how to choose it
+- The season has fewer than five game days and its day 0 is the kit's snapshot (AD-4); its id and code prefix collide with no existing season or kit uid prefix; its trouble differs from Rush Week's; its text is original plain US English, names no real company or person, and holds no ASCII digit outside `"literal": true` fields
+- It is a designed week with a slip range and passes Story 11.1's live-weather check; a content test pins it
+- The default install season, the demo profile and the online demo stay on `rush-week`; weather is recorded National Weather Service samples only, each new one in `ASSETS.md`; new art, if any, is original and in `ASSETS.md`
+- Its play-through meets AD-17's gate unchanged, done and green by December 19, 2026; no partial season ships
+
+### Story 11.1d: The season writer's guide
+
+As a season writer,
+I want the content guide to tell me everything the loader, the generator and the gate expect,
+So that I can write a season without reading the code.
+[ADDED 2026-12-15, split from Story 11.1 (lead ruling; see 11.1's note).]
+
+**Acceptance Criteria:**
+
+**Given** the guide after Story 11.1c
+**When** a season writer reads it
+**Then** every statement it adds is true of the code, and `tests/ci/content-guide.test.sh` checks the new statements against the code
+**And** it says that a season with no slip range is exempt from the three-kind rule, and that a three-scene day waits 2 s or more in the product's queue
 - DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
-- DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
-- DW-267: in live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene, so a season whose humidity scenes skip a day stops a live advance on a damp day; add a loader check (or a guide rule) that a season that can play live has a day-only humidity scene on every day (Rush Week is safe) (ledger; routed by code review 2026-12-14)
-- DW-271: on a slower CPU the advance's call grows 1.3-3x while the product's queue stays about 2 s; measure where the call's time goes on a CPU-capped stack (`docker --cpus`) and cut OcuRush's own share if it is measurable, with no limit, pool, poll or queue changed (ledger; routed by burndown 2026-12-14)

@@ -58,10 +58,10 @@ ClassMethod Text(ByRef counts) As %String
     Return tText
 }
 
-/// The uids of the rows of <var>table</var> that start <b>RW-</b>, joined with commas, in uid order.
-ClassMethod Uids(table As %String) As %String
+/// The uids of the rows of <var>table</var> that start <var>prefix</var> (default <b>RW-</b>), joined with commas, in uid order.
+ClassMethod Uids(table As %String, prefix As %String = "RW-") As %String
 {
-    $$$ThrowOnError(##class(OcuRush.Product.Dataset).KitTableUids(table, "RW-", .tUids))
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).KitTableUids(table, prefix, .tUids))
     Set tText = "", tIter = tUids.%GetIterator()
     While tIter.%GetNext(, .tUid) {
         Set tText = tText _ $Select(tText = "": "", 1: ",") _ tUid

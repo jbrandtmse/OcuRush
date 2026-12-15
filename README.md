@@ -14,6 +14,8 @@
 
 ## Install
 
+OcuRush runs only on InterSystems Supply Chain Orchestrator. The Docker install brings it along: it builds on the Supply Chain Orchestrator Community Edition image, `containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3`.
+
 Clone this repository, then from its folder run:
 
 <!-- install-commands -->
@@ -24,7 +26,7 @@ docker compose up -d --build --wait
 
 You need Docker with the `docker compose` plugin (v2 or later), on arm64 or amd64 (an Apple silicon Mac, or a Linux machine). The build downloads the supplied data files over HTTPS from raw.githubusercontent.com, so the machine needs internet access. Leave room for the 6.5 GB contest image and about 2.3 GB more in use while it runs. If your Docker needs `sudo`, put it before each `docker` command.
 
-The first run builds the image on top of the contest image. During the build, the installer fetches the 17 supplied data files at the pinned commit, checks each one against a committed SHA-256 manifest, loads them with the product's own loader, compares every table's row count with the manifest, and rebuilds the product's cubes. If any of that fails, the build stops with a plain message that names the file or table. The command returns when the container is healthy.
+The first run builds the image on top of that Supply Chain Orchestrator image. During the build, the installer fetches the 17 supplied data files at the pinned commit, checks each one against a committed SHA-256 manifest, loads them with the product's own loader, compares every table's row count with the manifest, and rebuilds the product's cubes. If any of that fails, the build stops with a plain message that names the file or table. The command returns when the container is healthy.
 
 When the command returns, open http://127.0.0.1:52773/ocurush/ in your browser to play. Restarting the container starts a new game.
 
@@ -90,19 +92,39 @@ The season sets which trucks may slip, which lots cross the 21-day line on which
 
 [docs/season-dataset.md](docs/season-dataset.md) lists every row and every figure that moves.
 
+### Gingerbread Week, a second season
+
+Gingerbread Week has four game days, Monday, December 14 to Thursday, December 17, 2026, from the same supplied data as of Friday, December 11. It is a second season in the same game, built with the same generator and loaded the same way.
+
+The generator adds six rows to five of the supplied files, with the prefix `GW`: one truck with its line and purchase order, and two firm orders for the gingerbread house kit basket. It adds no lot, so every figure at day 0 is the supplied data's, with no exception.
+
+Its trouble differs from Rush Week's. Only Cocoa Ridge's trucks run late: two due on Tuesday, one on Wednesday and the designed one on Thursday. The two firm orders, for Wednesday and Thursday, are 1,200 gingerbread house kit baskets each (a first design of 600 each did not run any part short), and they can run two of the basket's parts short by Thursday. The recorded weather is damp on Monday and Thursday and dry on Tuesday and Wednesday. In that weather each day raises two of the three kinds of scene. In live weather a damp forecast can bring damp air on any day.
+
+The install plays Rush Week. To play Gingerbread Week instead, run this from the repository root with the container running and no player holding the seat (it needs bash, docker, tar and jq), and it takes about a minute and a half:
+
+```
+bash ci/content-reload.sh "$(docker compose ps -q iris)" gingerbread-week
+```
+
+The script loads the season, starts a new game and plays the season through, and it ends with `content-reload: PASS gingerbread-week`. Run it with `rush-week` in place of `gingerbread-week` to go back.
+
 ## Install with IPM
 
-On your own Supply Chain Orchestrator instance, OcuRush also installs as an IPM package. It needs IPM 0.10.11 (the InterSystems Package Manager), loaded in the namespace %SYS and mapped to every namespace with `zpm "enable -map -globally"`. In an IRIS terminal, in the namespace SC, run:
+On your own Supply Chain Orchestrator instance, OcuRush also installs as an IPM package. It does not install on plain InterSystems IRIS. It needs IPM 0.10.11 (the InterSystems Package Manager), loaded in the namespace %SYS and mapped to every namespace with `zpm "enable -map -globally"`. In an IRIS terminal, in the namespace SC, run:
 
 <!-- ipm-commands -->
 ```
-zpm "load /home/irisowner/OcuRush"
+zpm "install ocurush"
 ```
 <!-- /ipm-commands -->
 
-It loads OcuRush from a clone of this repository in /home/irisowner/OcuRush. Give the folder you cloned to, one the instance can read.
+It installs OcuRush from the community package registry. If `zpm "repo -list"` in SC shows no repository, add the registry first:
 
-Install it on a fresh instance of the contest image. The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes, a dashboard in the BI library, and the kit's and the season's rows. It also turns on IRIS BI for the product's web application, adds objects and attributes to the product's data model, and gives the game's engine a routine application and SQL privileges. The kit load needs internet access. If the kit tables already hold other rows, the install stops part way. There is no uninstall: to remove OcuRush, remove the instance.
+```
+zpm "repo -r -n registry -url https://pm.community.intersystems.com/"
+```
+
+Install it on a fresh instance of the Supply Chain Orchestrator Community Edition image, `containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3`. The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes, a dashboard in the BI library, and the kit's and the season's rows. It also turns on IRIS BI for the product's web application, adds objects and attributes to the product's data model, and gives the game's engine a routine application and SQL privileges. The kit load needs internet access. If the kit tables already hold other rows, the install stops part way. There is no uninstall: to remove OcuRush, remove the instance.
 
 The install has worked when IPM prints `Activate SUCCESS` with no `ERROR!` and the installer's lines include `Install: done`. Then `/ocurush/api/health` on the instance's web port answers with `"status":"ok"` and `"ready":true`, and `/ocurush/` plays the game. Running the command again starts a new game, puts the game's settings back to the install's values and gives the service user a new password.
 
@@ -128,3 +150,4 @@ Bonus points this entry claims, in the contest's table. A bonus is listed once i
 | IPM Package Deployment | `module.xml`: see "Install with IPM" | + |
 | Online Demo | https://demo.ocurush.com/ocurush/ | + |
 | Find a Bug in Supply Chain Orchestrator | Reported by the author: [issue 12](https://github.com/intersystems-community/sco-bug-reports/issues/12) and [issue 13](https://github.com/intersystems-community/sco-bug-reports/issues/13), also [issue 14](https://github.com/intersystems-community/sco-bug-reports/issues/14) | + |
+| First Article on Developer Community | [How a late truck becomes a game event: raising issues from your own KPIs in Supply Chain Orchestrator](https://community.intersystems.com/post/how-late-truck-becomes-game-event-raising-issues-your-own-kpis-supply-chain-orchestrator) | + |

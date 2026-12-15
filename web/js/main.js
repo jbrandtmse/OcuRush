@@ -97,7 +97,8 @@ function render() {
   }
   let line = seated && seat.idleNotice !== null ? WORDS.idleNotice : readNotice || actionNotice || seatNotice;
   // A new game or a give-up on its way waits for the reset behind it: the line says what is happening until it is done.
-  if (!line && ui.busy.has('new-game')) line = WORDS.newGameWait;
+  // The new-game line shows only while the page is seated.
+  if (!line && seated && ui.busy.has('new-game')) line = WORDS.newGameWait;
   else if (!line && ui.busy.has('give-up')) line = WORDS.giveUpWait;
   if (!line && !answered) line = WORDS.loading;
   setText(statusEl, line);
@@ -224,7 +225,7 @@ async function readOnce() {
     return;
   }
   for (const [key, from] of releaseAt) {
-    if (from <= number && (outcome === 'ok' || outcome === 'nogame' || outcome === 'error')) {
+    if (from <= number && (outcome === 'ok' || outcome === 'nogame')) {
       releaseAt.delete(key);
       ui.busy.delete(key);
     }
@@ -312,8 +313,9 @@ async function leaveSeat(key) {
 }
 
 // Sends one action. Its control stays aria-disabled until the answer and, when the answer is good,
-// until a read that began after it, so a repeat cannot be sent in between. A 423 keeps the server's message
-// as the seat notice and reads at once, so that the seat line follows the read.
+// until a good read (an ok or no-game answer) that began after it, so a repeat cannot be sent in between.
+// A refused or failed read releases nothing. A 423 keeps the server's message as the seat notice
+// and reads at once, so that the seat line follows the read.
 async function act(key, call) {
   if (ui.busy.has(key)) return;
   ui.busy.add(key);
