@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-15-2026 04:00
+last_updated: 12-15-2026 06:03
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -741,14 +741,14 @@ action_items:
       data model, the dashboard in the BI library and the engine routine application
       and SQL privileges; repo.test.sh pins the words"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
   - id: "epic-9-retro-item-79-f2-next-x-0-an-accepted-action-stays-bus"
     epic: 9
     action: "F2 (next X.0): an accepted action stays busy on a refused (429) read
       and is released only on an ok or nogame read; add the phases.spec.js case"
     owner: "next epic X.0"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
   - id: "epic-9-retro-item-80-f3-next-x-0-ledger-the-queue-cap-above-3"
     epic: 9
@@ -756,7 +756,7 @@ action_items:
       with reopen_if a stored queueCap above 30, or note the limit in the proxy sample
       comment"
     owner: "next epic X.0"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
   - id: "epic-9-retro-item-81-process-p2-p4-edit-epics-md-only-through"
     epic: 9
@@ -764,7 +764,7 @@ action_items:
       that checks the heading count, and push the CI proof only through one shell
       function without -f"
     owner: "lead"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
   - id: "epic-11-retro-item-82-make-ci-unit-test-sh-refuse-an-ocr_unit_"
     epic: 11
