@@ -146,3 +146,5 @@
 2026-12-15T11:41:06Z	Story 11.1d	ledger_adjudicated	owned=1 resolved=1(DW-187) reowned=0 terminal=0 slice_after=empty
 2026-12-15T11:47:36Z	Story 11.1d	smoke_complete	guide_test=242 gate_content=PASS(3_seasons) gate_paths=PASS gate_shell=PASS repo_test=111 unit=not_run(no_ObjectScript_change;828_green_at_11.1c_smoke_on_the_same_src) browser=not_run(no_page_change) stacks=none
 2026-12-15T11:47:36Z	Story 11.1d	fresh_check	env=git_archive_HEAD+story_files_in_scratch_dir run1=242/242 run2=242/242 order=single_sequential_script(no_shared_state) result=pass
+2026-12-15T11:48:27Z	Story 11.1d	committed	sha=ed2b91b branch=OCR-epic11 verified_on_origin=true submodules= ci=pending runs=49532860827(via ci-check/epic11-amd64; plain fast-forward push, first attempt) amendments=none
+2026-12-15T11:48:27Z	Story 11.1d	story_cycle	plan_to_commit_min=98 implement_passes=1 reviews=1 rework=0 first_ci=pending models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh commit=ed2b91b build_sha=8fcb78c result=guide_written guide_test=242 ledger_resolved=DW-187 filed=DW-292 vetoes=U-183
