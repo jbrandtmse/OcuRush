@@ -248,6 +248,7 @@ Docker Container Usage
 IPM Package Deployment
 Online Demo
 Find a Bug in Supply Chain Orchestrator
+Complete the Survey
 First Article on Developer Community'
 # bonus_rows <README>: the table's data rows under "## Bonuses", one per line: title, proof and added, tab-separated and trimmed.
 bonus_rows() {
