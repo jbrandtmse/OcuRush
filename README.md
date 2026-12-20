@@ -144,7 +144,7 @@ Bonus points this entry claims, in the contest's table. A bonus is listed once i
 
 | Bonus Title | Proof | Added |
 | --- | --- | --- |
-| Build Your Own Dataset | Rush Week, made by `OcuRush.Season.Generator` over the supplied data: see "Rush Week: the entry's own dataset" and `docs/season-dataset.md` | + |
+| Build Your Own Dataset | Rush Week, the entry's own dataset. The entry adds three tables of its own to the product's data model and uses them: `RushEvent` (a KPI raises one issue for each row), `RushLedger` (what each decision cost or earned) and `HumidityReading` (each game day's humidity, from the recorded weather samples in `content/weather/` or the live forecast). The season generator (`OcuRush.Season.Generator`) also adds the season's trucks, lots and orders to the supplied data. See "Rush Week: the entry's own dataset" and `docs/season-dataset.md` | + |
 | Embedded Python | Python methods fetch and read the weather forecast (`OcuRush.Engine.Weather`), generate the season (`OcuRush.Season.Generator`), and download and check the supplied data (`OcuRush.Install.Kit`) | + |
 | Docker Container Usage | `Dockerfile` and `docker-compose.yml`: see "Install" | + |
 | IPM Package Deployment | `module.xml`: see "Install with IPM" | + |
