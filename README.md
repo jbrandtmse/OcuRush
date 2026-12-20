@@ -88,6 +88,8 @@ Rush Week is this entry's own dataset. It is five game days, Monday, December 14
 
 The season generator (`OcuRush.Season.Generator`) adds 20 rows to six of the supplied files, all with the prefix `RW`: four trucks with their lines and purchase orders, two lots and two firm orders. The supplied rows stay as they are.
 
+The game also adds three tables of its own to the product's data model, as custom objects, and plays from them. `RushEvent` holds one row for each late truck or expiring lot of a game day, and a KPI raises one issue for each row. `RushLedger` holds what each decision cost or earned, and the score and the day's board read its total through a KPI. `HumidityReading` holds each game day's humidity, from the live forecast or from the recorded samples in `content/weather/`, and a KPI raises the damp-air issue from it.
+
 The season sets which trucks may slip, which lots cross the 21-day line on which day, and which days are damp. In the recorded weather the play-through uses, every day keeps one of the three kinds of scene away: Monday to Wednesday raise a late truck and an expiring lot, Thursday and Friday a late truck and damp air. In live weather a damp forecast can bring damp air on any day.
 
 [docs/season-dataset.md](docs/season-dataset.md) lists every row and every figure that moves.
